@@ -471,12 +471,20 @@ function renderListings() {
   if (!container) return;
 
   if (state.listings.length === 0) {
+    const isFiltered = (state.filterType && state.filterType !== 'all') || 
+                       (state.filterStatus && state.filterStatus !== 'all') || 
+                       (state.filterDistrict && state.filterDistrict !== 'all') || 
+                       (state.searchQuery && state.searchQuery.trim().length > 0);
     container.innerHTML = `
-      <div style="grid-column: 1/-1; text-align: center; padding: 50px 20px; background: #1a1e24; border-radius: 16px; border: 1px dashed #2e3540;">
-        <div style="font-size: 2.5rem; margin-bottom: 10px;">🔍</div>
-        <h3 style="color: #fff; margin-bottom: 6px;">Eşleşen Portföy Bulunamadı</h3>
-        <p style="color: #94a3b8; font-size: 0.9rem; margin-bottom: 16px;">Arama kriterlerini temizleyin veya yeni bir ilan ekleyin.</p>
-        <button class="btn-primary" onclick="clearAllFilters()">Tüm Portföyü Göster</button>
+      <div style="grid-column: 1/-1; text-align: center; padding: 60px 20px; background: #1a1e24; border-radius: 16px; border: 1px dashed #2e3540;">
+        <div style="font-size: 3rem; margin-bottom: 12px;">${isFiltered ? '🔍' : '🏢'}</div>
+        <h3 style="color: #fff; margin-bottom: 8px; font-size: 1.25rem;">${isFiltered ? 'Kriterlere Uygun İlan Bulunamadı' : 'AYSA Gayrimenkul Portföy Havuzu'}</h3>
+        <p style="color: #94a3b8; font-size: 0.92rem; margin-bottom: 20px; max-width: 420px; margin-left: auto; margin-right: auto;">
+          ${isFiltered ? 'Arama kriterlerini temizleyerek tüm ilanları tekrar listeleyebilirsiniz.' : 'Sisteminiz kullanıma hazırdır. İlk satılık veya kiralık gayrimenkulünüzü ekleyerek başlayabilirsiniz.'}
+        </p>
+        ${isFiltered 
+          ? '<button class="btn-primary" onclick="clearAllFilters()">Filtreleri Temizle</button>' 
+          : '<button class="btn-primary" onclick="openAddListingModal()" style="padding: 12px 24px; font-size: 1rem;">➕ İlk İlanı Ekle</button>'}
       </div>
     `;
     return;
@@ -565,9 +573,13 @@ function renderDemands() {
 
   if (state.demands.length === 0) {
     container.innerHTML = `
-      <div style="text-align: center; padding: 40px; background: #1a1e24; border-radius: 16px;">
-        <p style="color: #94a3b8;">Henüz kayıtlı müşteri talebi yok.</p>
-        <button class="btn-primary" style="margin-top: 10px;" onclick="openAddDemandModal()">+ İlk Talebi Gir</button>
+      <div style="text-align: center; padding: 50px 20px; background: #1a1e24; border-radius: 16px; border: 1px dashed #2e3540;">
+        <div style="font-size: 2.8rem; margin-bottom: 12px;">📋</div>
+        <h3 style="color: #fff; margin-bottom: 8px; font-size: 1.15rem;">Henüz Kayıtlı Müşteri Talebi Yok</h3>
+        <p style="color: #94a3b8; font-size: 0.9rem; margin-bottom: 18px; max-width: 420px; margin-left: auto; margin-right: auto;">
+          Müşterilerinizin aradığı bütçe ve gayrimenkul kriterlerini buraya kaydedin; sistem mevcut ve yeni eklenen ilanlarla otomatik eşleştirsin.
+        </p>
+        <button class="btn-primary" onclick="openAddDemandModal()">➕ İlk Müşteri Talebini Gir</button>
       </div>
     `;
     return;
@@ -639,10 +651,12 @@ function renderMatches() {
 
   if (state.matches.length === 0) {
     container.innerHTML = `
-      <div style="text-align: center; padding: 40px; background: #1a1e24; border-radius: 16px;">
-        <div style="font-size: 2.2rem; margin-bottom: 8px;">🎯</div>
-        <h4 style="color: #fff; margin-bottom: 4px;">Henüz Otomatik Eşleşme Bulunmuyor</h4>
-        <p style="color: #94a3b8; font-size: 0.88rem;">Mustafa Konuk veya Ahmet Bey'in arsa talepleri havuzdaki uygun tarla ve arsalarla otomatik eşleştirilir.</p>
+      <div style="text-align: center; padding: 50px 20px; background: #1a1e24; border-radius: 16px; border: 1px dashed #2e3540;">
+        <div style="font-size: 2.8rem; margin-bottom: 12px;">🎯</div>
+        <h4 style="color: #fff; margin-bottom: 8px; font-size: 1.15rem;">Henüz Otomatik Eşleşme Bulunmuyor</h4>
+        <p style="color: #94a3b8; font-size: 0.9rem; max-width: 440px; margin-left: auto; margin-right: auto;">
+          Sisteme müşteri talebi ve portföy girildiğinde; bütçe, ilçe ve gayrimenkul türüne göre uyumlu olanlar burada anında eşleştirilir.
+        </p>
       </div>
     `;
     return;
