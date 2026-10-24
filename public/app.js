@@ -6,6 +6,7 @@
 let state = {
   currentUser: null,
   isAdminLoggedIn: false,
+  isClientView: false,
   users: [],
   listings: [],
   demands: [],
@@ -21,8 +22,24 @@ let state = {
     consultantId: 'all'
   },
   newPhotos: [],
+  editPhotos: [],
+  isUploading: false,
   serverInfo: null
 };
+
+// Turkish Character Normalization for Search & Filter
+function trNormalize(str) {
+  if (!str) return '';
+  return String(str)
+    .toLocaleLowerCase('tr-TR')
+    .replace(/ı/g, 'i')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .trim();
+}
 
 // --- INITIALIZATION ---
 document.addEventListener('DOMContentLoaded', async () => {
@@ -41,6 +58,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Periodic notification check (every 5 seconds)
   setInterval(checkNewNotifications, 5000);
+
+  // Check URL params for direct listing sharing (?listing=lst-XX or #lst-XX)
+  const urlParams = new URLSearchParams(window.location.search);
+  const targetId = urlParams.get('listing') || (window.location.hash ? window.location.hash.substring(1) : null);
+  if (urlParams.get('client') === '1') {
+    state.isClientView = true;
+  }
+  if (targetId) {
+    setTimeout(() => {
+      openListingDetail(targetId);
+    }, 400);
+  }
 
   // Register Service Worker for PWA
   if ('serviceWorker' in navigator) {
@@ -369,19 +398,47 @@ function handleFabClick() {
 function handleSearch() {
   const query = document.getElementById('search-input').value.trim();
   state.filters.search = query;
+  updateFilterResetButton();
   loadListings();
 }
 
 function setChipFilter(key, value, el) {
   if (state.filters[key] === value && value !== 'all') {
     state.filters[key] = 'all';
-    el.classList.remove('active');
+    if (el) el.classList.remove('active');
   } else {
     state.filters[key] = value;
     const parent = el.parentElement;
     parent.querySelectorAll(`[data-${key}]`).forEach(chip => chip.classList.remove('active'));
     el.classList.add('active');
   }
+  updateFilterResetButton();
+  loadListings();
+}
+
+function updateFilterResetButton() {
+  const isAnyFilter = state.filters.type !== 'all' || state.filters.status !== 'all' || (state.filters.search && state.filters.search.length > 0);
+  const chipAll = document.getElementById('chip-all');
+  const btnClear = document.getElementById('btn-clear-filters');
+  if (chipAll) chipAll.classList.toggle('active', !isAnyFilter);
+  if (btnClear) btnClear.style.display = isAnyFilter ? 'inline-block' : 'none';
+}
+
+function clearAllFilters() {
+  state.filters.type = 'all';
+  state.filters.status = 'all';
+  state.filters.search = '';
+  state.filters.consultantId = 'all';
+
+  const searchInput = document.getElementById('search-input');
+  if (searchInput) searchInput.value = '';
+
+  document.querySelectorAll('.chip-item').forEach(c => c.classList.remove('active'));
+  const chipAll = document.getElementById('chip-all');
+  if (chipAll) chipAll.classList.add('active');
+  const btnClear = document.getElementById('btn-clear-filters');
+  if (btnClear) btnClear.style.display = 'none';
+
   loadListings();
 }
 
@@ -399,7 +456,7 @@ function renderStories() {
   container.innerHTML = newest.map(item => `
     <div class="story-card" onclick="openListingDetail('${item.id}')">
       <div class="story-badge">YENİ</div>
-      <img src="${(item.photos && item.photos[0]) || '/aysa_logo.png'}" class="story-img" alt="${item.title}">
+      <img src="${(item.photos && item.photos[0]) || '/aysa_logo.png'}" class="story-img" alt="${item.title}" onerror="this.onerror=null;this.src='/aysa_logo.png'">
       <div class="story-info">
         <div class="story-price">${formatTL(item.price)}</div>
         <div class="story-title">${item.title}</div>
@@ -419,7 +476,7 @@ function renderListings() {
         <div style="font-size: 2.5rem; margin-bottom: 10px;">🔍</div>
         <h3 style="color: #fff; margin-bottom: 6px;">Eşleşen Portföy Bulunamadı</h3>
         <p style="color: #94a3b8; font-size: 0.9rem; margin-bottom: 16px;">Arama kriterlerini temizleyin veya yeni bir ilan ekleyin.</p>
-        <button class="btn-primary" onclick="openAddListingModal()">+ İlk İlanı Ekle</button>
+        <button class="btn-primary" onclick="clearAllFilters()">Tüm Portföyü Göster</button>
       </div>
     `;
     return;
@@ -429,12 +486,12 @@ function renderListings() {
     const photo = (item.photos && item.photos[0]) || '/aysa_logo.png';
     const hasAdaParsel = item.ada || item.parsel;
     const parselText = hasAdaParsel ? `Ada: ${item.ada || '-'} / Parsel: ${item.parsel || '-'}` : null;
-    const isSatilik = (item.status || '').toLowerCase() === 'satılık';
+    const isSatilik = trNormalize(item.status).includes('sat');
 
     return `
       <div class="property-card" onclick="openListingDetail('${item.id}')">
         <div class="card-image-box">
-          <img src="${photo}" class="card-image" alt="${item.title}" loading="lazy">
+          <img src="${photo}" class="card-image" alt="${item.title}" loading="lazy" onerror="this.onerror=null;this.src='/aysa_logo.png'">
           <div class="card-overlay-badges">
             <span class="badge-tag ${isSatilik ? 'satilik' : 'kiralik'}">${item.status}</span>
             <span class="badge-tag">${item.type}</span>
@@ -481,14 +538,18 @@ function renderListings() {
             </div>
 
             <div class="card-quick-actions" onclick="event.stopPropagation()">
-              <button class="icon-btn" title="PDF Broşür Çıktısı" onclick="printSingleListingPDF('${item.id}')">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+              <button class="icon-btn" title="WhatsApp ile Paylaş" style="color: #10b981;" onclick="shareListingWhatsApp('${item.id}')">
+                💬
               </button>
-              ${hasAdaParsel ? `
-                <a class="icon-btn" title="TKGM Parsel Sorgula" href="https://parselsorgu.tkgm.gov.tr/" target="_blank">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
-                </a>
-              ` : ''}
+              <button class="icon-btn" title="Müşteri Linkini Kopyala" onclick="copyListingLink('${item.id}')">
+                🔗
+              </button>
+              <button class="icon-btn" title="İlanı Düzenle" style="color: #f59e0b;" onclick="openEditListingModal('${item.id}')">
+                ✏️
+              </button>
+              <button class="icon-btn" title="PDF Broşür Çıktısı" onclick="printSingleListingPDF('${item.id}')">
+                🖨️
+              </button>
             </div>
           </div>
         </div>
@@ -678,7 +739,12 @@ function closeModal(modalId) {
 
 function openAddListingModal() {
   state.newPhotos = [];
-  document.getElementById('upload-preview-strip').innerHTML = '';
+  renderPhotoPreviews('new');
+  updatePhotoPills();
+  const input = document.getElementById('new-photos-input');
+  if (input) input.value = '';
+  const urlInput = document.getElementById('new-photo-url-input');
+  if (urlInput) urlInput.value = '';
   document.getElementById('form-new-listing').reset();
   populateConsultantDropdowns();
   openModal('modal-add-listing');
@@ -722,34 +788,150 @@ function selectUser(userId) {
   }
 }
 
-// --- PHOTO UPLOAD HANDLING ---
-async function handlePhotoUpload(event) {
+// --- CLIENT-SIDE IMAGE COMPRESSION (Fast & Zero Failures) ---
+async function compressImageFile(file) {
+  return new Promise((resolve) => {
+    // If not image or smaller than 350KB, use original
+    if (!file.type || !file.type.startsWith('image/') || file.size < 350 * 1024) {
+      return resolve(file);
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1920;
+        let width = img.width;
+        let height = img.height;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob((blob) => {
+          if (blob) {
+            resolve(new File([blob], file.name.replace(/\.[^/.]+$/, "") + ".jpg", { type: 'image/jpeg' }));
+          } else {
+            resolve(file);
+          }
+        }, 'image/jpeg', 0.85);
+      };
+      img.onerror = () => resolve(file);
+      img.src = e.target.result;
+    };
+    reader.onerror = () => resolve(file);
+    reader.readAsDataURL(file);
+  });
+}
+
+// --- ADVANCED PHOTO SELECTION & UPLOAD HANDLING ---
+async function handlePhotoSelect(event, mode = 'new') {
   const files = event.target.files;
   if (!files || files.length === 0) return;
 
-  const formData = new FormData();
-  for (let i = 0; i < files.length; i++) {
-    formData.append('photos', files[i]);
-  }
-
-  const previewStrip = document.getElementById('upload-preview-strip');
-  previewStrip.innerHTML = '<span style="color: var(--primary-light); font-size: 0.8rem;">Fotoğraflar yükleniyor...</span>';
+  state.isUploading = true;
+  const countBadge = document.getElementById(mode === 'new' ? 'new-photo-count-pill' : 'edit-photo-count-pill');
+  if (countBadge) countBadge.innerText = 'Fotoğraflar yükleniyor... ⏳';
 
   try {
+    const formData = new FormData();
+    for (let i = 0; i < files.length; i++) {
+      const compressed = await compressImageFile(files[i]);
+      formData.append('photos', compressed);
+    }
+
     const res = await fetch('/api/upload', {
       method: 'POST',
       body: formData
     });
+
     const data = await res.json();
-    if (data.urls) {
-      state.newPhotos = [...state.newPhotos, ...data.urls];
-      previewStrip.innerHTML = state.newPhotos.map(url => `
-        <img src="${url}" style="width: 60px; height: 60px; border-radius: 8px; object-fit: cover; border: 1px solid var(--primary);">
-      `).join('');
+    if (data.urls && data.urls.length > 0) {
+      if (mode === 'new') {
+        state.newPhotos = [...state.newPhotos, ...data.urls];
+      } else {
+        state.editPhotos = [...state.editPhotos, ...data.urls];
+      }
+      renderPhotoPreviews(mode);
+    } else if (data.error) {
+      alert('Fotoğraf yükleme uyarısı: ' + data.error);
     }
   } catch (err) {
     console.error('Photo upload error:', err);
-    previewStrip.innerHTML = '<span style="color: #ef4444; font-size: 0.8rem;">Fotoğraf yüklenemedi.</span>';
+    alert('Fotoğraf sunucuya yüklenirken hata oluştu. Lütfen tekrar deneyin.');
+  } finally {
+    state.isUploading = false;
+    updatePhotoPills();
+    event.target.value = '';
+  }
+}
+
+function addPhotoByUrl(mode = 'new') {
+  const input = document.getElementById(mode === 'new' ? 'new-photo-url-input' : 'edit-photo-url-input');
+  const url = input ? input.value.trim() : '';
+  if (!url) {
+    alert('Lütfen geçerli bir görsel web linki girin.');
+    return;
+  }
+  if (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('/uploads/')) {
+    alert('Geçerli bir web adresi girin (http:// veya https:// ile başlamalı)');
+    return;
+  }
+  if (mode === 'new') {
+    state.newPhotos.push(url);
+  } else {
+    state.editPhotos.push(url);
+  }
+  if (input) input.value = '';
+  renderPhotoPreviews(mode);
+  updatePhotoPills();
+}
+
+function removePhoto(index, mode = 'new') {
+  if (mode === 'new') {
+    state.newPhotos.splice(index, 1);
+  } else {
+    state.editPhotos.splice(index, 1);
+  }
+  renderPhotoPreviews(mode);
+  updatePhotoPills();
+}
+
+function renderPhotoPreviews(mode = 'new') {
+  const photos = mode === 'new' ? state.newPhotos : state.editPhotos;
+  const container = document.getElementById(mode === 'new' ? 'new-upload-preview-strip' : 'edit-upload-preview-strip');
+  if (!container) return;
+
+  if (photos.length === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  container.innerHTML = photos.map((url, idx) => `
+    <div class="photo-preview-card ${idx === 0 ? 'cover' : ''}">
+      <img src="${url}" alt="Fotoğraf ${idx + 1}" onerror="this.onerror=null;this.src='/aysa_logo.png'">
+      ${idx === 0 ? '<div class="photo-cover-badge">Kapak</div>' : ''}
+      <button type="button" class="photo-remove-btn" onclick="removePhoto(${idx}, '${mode}')" title="Fotoğrafı Kaldır">✕</button>
+    </div>
+  `).join('');
+}
+
+function updatePhotoPills() {
+  const newPill = document.getElementById('new-photo-count-pill');
+  if (newPill) {
+    newPill.innerText = `${state.newPhotos.length} Fotoğraf Eklendi`;
+  }
+  const editPill = document.getElementById('edit-photo-count-pill');
+  if (editPill) {
+    editPill.innerText = `${state.editPhotos.length} Fotoğraf`;
   }
 }
 
@@ -763,9 +945,19 @@ function handleTypeChange() {
   }
 }
 
-// --- SUBMIT NEW LISTING ---
+// --- SUBMIT NEW LISTING (Fotoğraf Garantili) ---
 async function submitNewListing(e) {
   e.preventDefault();
+
+  if (state.isUploading) {
+    alert('Fotoğraflarınız henüz yükleniyor. Lütfen 1-2 saniye bekleyin...');
+    return;
+  }
+
+  const btn = document.getElementById('btn-submit-listing');
+  const originalText = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = 'Portföy Kaydediliyor... ⏳';
 
   const consultantId = document.getElementById('new-consultant').value;
   const consultant = state.users.find(u => u.id === consultantId) || state.currentUser;
@@ -779,7 +971,7 @@ async function submitNewListing(e) {
     rooms: document.getElementById('new-rooms') ? document.getElementById('new-rooms').value : '-',
     floor: document.getElementById('new-floor') ? document.getElementById('new-floor').value : '-',
     city: 'Balıkesir',
-    district: document.getElementById('new-district').value.trim(),
+    district: document.getElementById('new-district').value.trim() || 'Altıeylül',
     neighborhood: document.getElementById('new-neighborhood').value.trim(),
     ada: document.getElementById('new-ada').value.trim(),
     parsel: document.getElementById('new-parsel').value.trim(),
@@ -799,14 +991,144 @@ async function submitNewListing(e) {
 
     if (res.ok) {
       closeModal('modal-add-listing');
+      state.newPhotos = [];
+      renderPhotoPreviews('new');
+      updatePhotoPills();
+      document.getElementById('form-new-listing').reset();
       await loadListings();
       await loadMatches();
       await loadStats();
-      alert('✅ Portföy başarıyla havuza eklendi!');
+      showToastNotification({
+        title: '✅ Portföy Eklendi',
+        message: `${payload.title} başarıyla havuza kaydedildi!`
+      });
+      alert('✅ Portföy fotoğraflarıyla birlikte başarıyla havuza eklendi!');
+    } else {
+      const err = await res.json();
+      alert('İlan kaydedilemedi: ' + (err.error || 'Bilinmeyen hata'));
     }
   } catch (err) {
     console.error('Submit listing error:', err);
-    alert('Hata oluştu, lütfen tekrar deneyin.');
+    alert('Hata oluştu, lütfen internet bağlantınızı kontrol edip tekrar deneyin.');
+  } finally {
+    btn.disabled = false;
+    btn.innerText = originalText;
+  }
+}
+
+// --- EDIT LISTING FUNCTIONS ---
+function openEditListingModal(id) {
+  const item = state.listings.find(l => l.id === id);
+  if (!item) return;
+
+  document.getElementById('edit-listing-id').value = item.id;
+  document.getElementById('edit-title').value = item.title || '';
+  document.getElementById('edit-type').value = item.type || 'Konut';
+  document.getElementById('edit-status').value = item.status || 'Satılık';
+  document.getElementById('edit-price').value = item.price || '';
+  document.getElementById('edit-m2').value = item.m2 || '';
+  if (document.getElementById('edit-rooms')) document.getElementById('edit-rooms').value = item.rooms || '-';
+  if (document.getElementById('edit-floor')) document.getElementById('edit-floor').value = item.floor || '';
+  document.getElementById('edit-district').value = item.district || 'Altıeylül';
+  document.getElementById('edit-neighborhood').value = item.neighborhood || '';
+  document.getElementById('edit-ada').value = item.ada || '';
+  document.getElementById('edit-parsel').value = item.parsel || '';
+  document.getElementById('edit-internal-notes').value = item.internalNotes || '';
+
+  const select = document.getElementById('edit-consultant');
+  if (select) {
+    select.innerHTML = state.users.map(u => `
+      <option value="${u.id}" ${item.consultantId === u.id ? 'selected' : ''}>
+        ${u.name} (${u.role})
+      </option>
+    `).join('');
+  }
+
+  handleEditTypeChange();
+
+  state.editPhotos = Array.isArray(item.photos) ? [...item.photos] : [];
+  renderPhotoPreviews('edit');
+  updatePhotoPills();
+
+  openModal('modal-edit-listing');
+}
+
+function handleEditTypeChange() {
+  const type = document.getElementById('edit-type').value;
+  const rowRooms = document.getElementById('row-edit-rooms-floor');
+  if (rowRooms) {
+    if (type === 'Arsa' || type === 'Tarla') {
+      rowRooms.style.display = 'none';
+    } else {
+      rowRooms.style.display = 'grid';
+    }
+  }
+}
+
+async function submitEditListing(e) {
+  e.preventDefault();
+
+  if (state.isUploading) {
+    alert('Fotoğraflarınız henüz yükleniyor. Lütfen bekleyin...');
+    return;
+  }
+
+  const id = document.getElementById('edit-listing-id').value;
+  const btn = document.getElementById('btn-submit-edit');
+  const originalText = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = 'Güncelleniyor... ⏳';
+
+  const consultantId = document.getElementById('edit-consultant').value;
+  const consultant = state.users.find(u => u.id === consultantId) || state.currentUser;
+
+  const payload = {
+    title: document.getElementById('edit-title').value.trim(),
+    type: document.getElementById('edit-type').value,
+    status: document.getElementById('edit-status').value,
+    price: Number(document.getElementById('edit-price').value),
+    m2: Number(document.getElementById('edit-m2').value),
+    rooms: document.getElementById('edit-rooms') ? document.getElementById('edit-rooms').value : '-',
+    floor: document.getElementById('edit-floor') ? document.getElementById('edit-floor').value : '-',
+    district: document.getElementById('edit-district').value.trim() || 'Altıeylül',
+    neighborhood: document.getElementById('edit-neighborhood').value.trim(),
+    ada: document.getElementById('edit-ada').value.trim(),
+    parsel: document.getElementById('edit-parsel').value.trim(),
+    consultantId: consultant.id,
+    consultantName: consultant.name,
+    consultantPhone: consultant.phone,
+    internalNotes: document.getElementById('edit-internal-notes').value.trim(),
+    photos: state.editPhotos
+  };
+
+  try {
+    const res = await fetch(`/api/listings/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (res.ok) {
+      closeModal('modal-edit-listing');
+      await loadListings();
+      await loadMatches();
+      await loadStats();
+      openListingDetail(id);
+      showToastNotification({
+        title: '✅ Portföy Güncellendi',
+        message: `${payload.title} güncellendi!`
+      });
+      alert('✅ Portföy başarıyla güncellendi!');
+    } else {
+      const err = await res.json();
+      alert('Güncelleme hatası: ' + (err.error || 'Bilinmeyen hata'));
+    }
+  } catch (err) {
+    console.error('Edit error:', err);
+    alert('Bağlantı hatası.');
+  } finally {
+    btn.disabled = false;
+    btn.innerText = originalText;
   }
 }
 
@@ -866,6 +1188,66 @@ async function deleteDemand(id) {
   }
 }
 
+// --- CLIENT SHARING & WHATSAPP GENERATOR ---
+function getListingShareUrl(listingId) {
+  const isCloud = window.location.origin && !window.location.origin.includes('localhost') && !window.location.origin.includes('127.0.0.1');
+  const origin = isCloud ? window.location.origin : ((state.serverInfo && state.serverInfo.networkUrl) ? state.serverInfo.networkUrl : window.location.origin);
+  return `${origin}/?listing=${listingId}&client=1`;
+}
+
+function shareListingWhatsApp(id) {
+  const item = state.listings.find(l => l.id === id);
+  if (!item) return;
+
+  const shareUrl = getListingShareUrl(id);
+  const specs = [];
+  if (item.m2) specs.push(`${item.m2} m²`);
+  if (item.rooms && item.rooms !== '-') specs.push(item.rooms);
+  if (item.floor && item.floor !== '-') specs.push(item.floor);
+  if (item.ada || item.parsel) specs.push(`Ada: ${item.ada || '-'}/Parsel: ${item.parsel || '-'}`);
+
+  const msg = 
+`🏢 *AYSA GLOBAL GAYRİMENKUL*
+📍 *Balıkesir / ${item.district || 'Altıeylül'} - ${item.neighborhood || ''}*
+
+🌟 *${item.title}*
+🏷️ *Durum:* ${item.status} ${item.type}
+💰 *Fiyat:* ${formatTL(item.price)}
+📐 *Özellikler:* ${specs.join(' • ')}
+
+👤 *Portföy Danışmanı:* ${item.consultantName}
+📞 *İletişim:* ${item.consultantPhone || '0532 111 22 33'}
+
+🔗 *Fotoğraflar ve Detaylar İçin İnceleyin:*
+${shareUrl}`;
+
+  const waUrl = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(waUrl, '_blank');
+}
+
+async function copyListingLink(id) {
+  const shareUrl = getListingShareUrl(id);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(shareUrl);
+    } else {
+      const input = document.createElement('input');
+      input.value = shareUrl;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand('copy');
+      document.body.removeChild(input);
+    }
+    showToastNotification({
+      title: '📋 Link Kopyalandı',
+      message: 'Müşteriye paylaşabileceğiniz direkt ilan linki panoya kopyalandı!'
+    });
+    alert('📋 Müşteri paylaşım linki panoya kopyalandı:\n\n' + shareUrl);
+  } catch (err) {
+    prompt('Müşteri paylaşım linki:', shareUrl);
+  }
+}
+
 // --- LISTING DETAIL MODAL ---
 function openListingDetail(id) {
   const item = state.listings.find(l => l.id === id);
@@ -874,31 +1256,35 @@ function openListingDetail(id) {
   const content = document.getElementById('detail-modal-content');
   const photos = item.photos && item.photos.length > 0 ? item.photos : ['/aysa_logo.png'];
   const hasAdaParsel = item.ada || item.parsel;
+  const isSatilik = trNormalize(item.status).includes('sat');
 
   content.innerHTML = `
+    <!-- Fotoğraf Galerisi -->
     <div class="detail-gallery">
-      <img id="detail-main-img" src="${photos[0]}" alt="${item.title}">
+      <img id="detail-main-img" src="${photos[0]}" alt="${item.title}" onerror="this.onerror=null;this.src='/aysa_logo.png'">
     </div>
     ${photos.length > 1 ? `
-      <div style="display: flex; gap: 8px; overflow-x: auto; padding: 4px 0;">
+      <div style="display: flex; gap: 8px; overflow-x: auto; padding: 6px 0;">
         ${photos.map((p, idx) => `
-          <img src="${p}" style="width: 55px; height: 55px; border-radius: 6px; object-fit: cover; cursor: pointer; border: 2px solid ${idx === 0 ? 'var(--primary)' : 'transparent'};" onclick="document.getElementById('detail-main-img').src='${p}'">
+          <img src="${p}" style="width: 60px; height: 60px; border-radius: 8px; object-fit: cover; cursor: pointer; border: 2px solid ${idx === 0 ? 'var(--primary)' : '#2e3540'};" onclick="document.getElementById('detail-main-img').src='${p}'" onerror="this.onerror=null;this.src='/aysa_logo.png'">
         `).join('')}
       </div>
     ` : ''}
 
-    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px;">
-      <h2 style="font-size: 1.6rem; font-weight: 800; color: #fff;">${formatTL(item.price)}</h2>
-      <span class="badge-tag ${item.status.toLowerCase() === 'satılık' ? 'satilik' : 'kiralik'}">${item.status} ${item.type}</span>
+    <!-- Fiyat & Kategori Başlığı -->
+    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px;">
+      <h2 style="font-size: 1.7rem; font-weight: 800; color: #fff;">${formatTL(item.price)}</h2>
+      <span class="badge-tag ${isSatilik ? 'satilik' : 'kiralik'}">${item.status} ${item.type}</span>
     </div>
 
-    <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text-main); line-height: 1.35;">${item.title}</h3>
+    <h3 style="font-size: 1.18rem; font-weight: 700; color: var(--text-main); line-height: 1.35; margin-top: 2px;">${item.title}</h3>
     
-    <div style="color: #94a3b8; font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">
+    <div style="color: #94a3b8; font-size: 0.9rem; display: flex; align-items: center; gap: 6px; margin-top: 4px;">
       📍 Balıkesir / ${item.district || 'Altıeylül'} • <strong>${item.neighborhood || ''}</strong>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; background: #111316; padding: 12px; border-radius: 10px; border: 1px solid #2e3540;">
+    <!-- Özellik Kutusu -->
+    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; background: #111316; padding: 14px; border-radius: 12px; border: 1px solid #2e3540; margin-top: 12px;">
       <div>
         <span style="font-size: 0.75rem; color: #94a3b8;">Alan:</span>
         <div style="font-weight: 700; color: #fff;">${item.m2} m²</div>
@@ -920,39 +1306,54 @@ function openListingDetail(id) {
         <div style="font-weight: 700; color: #fff;">${item.floor || '-'}</div>
       </div>
       <div>
-        <span style="font-size: 0.75rem; color: #94a3b8;">Excel Sıra No:</span>
+        <span style="font-size: 0.75rem; color: #94a3b8;">Sıra No:</span>
         <div style="font-weight: 700; color: #fff;">#${item.sira || '-'}</div>
       </div>
     </div>
 
-    <!-- Murat Özcan Özel Butonları -->
-    <div class="detail-actions-bar">
-      <button class="btn-detail-pdf" onclick="printSingleListingPDF('${item.id}')">
-        🖨️ Murat Özcan İçin PDF Portföy Yazdır
+    <!-- MÜŞTERİ PAYLAŞIM & AKSIYON SUITI -->
+    <div class="detail-actions-suite">
+      <button class="btn-action-suite btn-whatsapp-suite" onclick="shareListingWhatsApp('${item.id}')">
+        💬 Müşteriye WhatsApp ile Gönder
       </button>
-      ${hasAdaParsel ? `
-        <a href="https://parselsorgu.tkgm.gov.tr/" target="_blank" class="btn-detail-tkgm">
-          🔍 TKGM Parsel Sorgu (Ada: ${item.ada} / Parsel: ${item.parsel})
-        </a>
-      ` : ''}
+      <button class="btn-action-suite btn-copy-suite" onclick="copyListingLink('${item.id}')">
+        🔗 Müşteri Linkini Kopyala
+      </button>
+      <button class="btn-action-suite btn-edit-suite" onclick="openEditListingModal('${item.id}')">
+        ✏️ Portföyü Düzenle
+      </button>
+      <button class="btn-action-suite btn-pdf-suite" onclick="printSingleListingPDF('${item.id}')">
+        🖨️ PDF Broşür Yazdır
+      </button>
     </div>
 
-    <!-- Ofis İçi Gizli Notlar -->
+    ${hasAdaParsel ? `
+      <div style="margin-top: 10px;">
+        <a href="https://parselsorgu.tkgm.gov.tr/" target="_blank" class="parsel-btn-tkgm" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
+          🔍 TKGM Parsel Sorgu Sayfasında Aç (Ada: ${item.ada} / Parsel: ${item.parsel})
+        </a>
+      </div>
+    ` : ''}
+
+    <!-- Ofis İçi Gizli Notlar (Müşteriye paylaşılmaz) -->
     ${item.internalNotes ? `
-      <div class="detail-notes-box">
-        <h5>🔒 Ofis İçi Özel Notlar (Müşteriye Gösterilmez)</h5>
-        <p>${item.internalNotes}</p>
+      <div class="detail-notes-box" style="margin-top: 14px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+          <h5 style="color: var(--accent-gold); font-size: 0.85rem; font-weight: 700;">🔒 Ofis İçi Gizli Notlar</h5>
+          <small style="color: #64748b; font-size: 0.72rem;">Sadece ekip görür, müşteriye gönderilmez</small>
+        </div>
+        <p style="color: #cbd5e1; font-size: 0.88rem; margin: 0;">${item.internalNotes}</p>
       </div>
     ` : ''}
 
     <!-- Portföy Sorumlusu Danışman Künyesi -->
-    <div style="background: #111316; border: 1px solid #2e3540; border-radius: 12px; padding: 14px; display: flex; align-items: center; justify-content: space-between;">
+    <div style="background: #111316; border: 1px solid #2e3540; border-radius: 12px; padding: 14px; display: flex; align-items: center; justify-content: space-between; margin-top: 14px;">
       <div style="display: flex; align-items: center; gap: 10px;">
-        <div class="user-avatar-circle" style="width: 38px; height: 38px; font-size: 0.95rem;">${item.consultantName.substring(0, 2)}</div>
+        <div class="user-avatar-circle" style="width: 42px; height: 42px; font-size: 1rem;">${item.consultantName.substring(0, 2)}</div>
         <div>
           <span style="font-size: 0.72rem; color: #94a3b8; text-transform: uppercase;">Portföy Sahibi Danışman</span>
           <div style="color: #fff; font-weight: 700; font-size: 0.95rem;">${item.consultantName}</div>
-          <div style="color: var(--primary-light); font-size: 0.8rem;">${item.consultantPhone || ''}</div>
+          <div style="color: var(--primary-light); font-size: 0.82rem;">${item.consultantPhone || ''}</div>
         </div>
       </div>
       <div style="display: flex; gap: 8px;">
@@ -960,9 +1361,7 @@ function openListingDetail(id) {
           <a href="tel:${item.consultantPhone}" class="icon-btn" title="Telefonla Ara">📞</a>
           <a href="https://wa.me/90${item.consultantPhone.replace(/[^0-9]/g, '')}" target="_blank" class="icon-btn" title="WhatsApp" style="color: #10b981;">💬</a>
         ` : ''}
-        ${state.isAdminLoggedIn || (state.currentUser && state.currentUser.name === item.consultantName) ? `
-          <button class="icon-btn" style="color: #ef4444;" title="İlanı Sil" onclick="deleteListing('${item.id}')">🗑️</button>
-        ` : ''}
+        <button class="icon-btn" style="color: #ef4444;" title="İlanı Sil" onclick="deleteListing('${item.id}')">🗑️</button>
       </div>
     </div>
   `;
