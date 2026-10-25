@@ -238,17 +238,18 @@ app.get('/api/info', async (req, res) => {
   });
 });
 
-// Admin Auth Endpoint (Murat Özcan Patron Login)
+// Admin Auth Endpoint (Yönetim Giriş - admin / 2026)
 app.post('/api/admin/login', (req, res) => {
   const { username, password } = req.body;
   const db = readDB();
-  const creds = db.adminCredentials || { username: 'murat', password: '123' };
+  const creds = db.adminCredentials || { username: 'admin', password: '2026' };
 
   if (username === creds.username && password === creds.password) {
-    const muratUser = (db.users || []).find(u => u.id === 'u1') || {
+    const muratUser = (db.users || []).find(u => u.id === 'u1' || u.isAdmin) || {
       id: 'u1',
       name: 'Murat Özcan',
-      role: 'Patron / Ofis Sahibi',
+      role: 'MURAT ÖZCAN (ADMİN)',
+      avatar: 'MÖ',
       isAdmin: true
     };
     return res.json({
@@ -261,7 +262,7 @@ app.post('/api/admin/login', (req, res) => {
   return res.status(401).json({ success: false, error: 'Hatalı kullanıcı adı veya şifre!' });
 });
 
-// Notifications Endpoint (Patron Ekibe Mobil Bildirim Gönderme)
+// Notifications Endpoint
 app.get('/api/notifications', (req, res) => {
   const db = readDB();
   res.json(db.notifications || []);
@@ -276,7 +277,7 @@ app.post('/api/notifications', (req, res) => {
   const db = readDB();
   const newNotif = {
     id: 'notif-' + Date.now(),
-    sender: sender || 'Murat Özcan (Patron)',
+    sender: sender || 'MURAT ÖZCAN (ADMİN)',
     title,
     message,
     createdAt: new Date().toISOString()
@@ -291,10 +292,53 @@ app.post('/api/notifications', (req, res) => {
   res.status(201).json(newNotif);
 });
 
-// Users (Murat Özcan, Deniz Özdemir, Şamil Deniz, Oğuz İnşaat)
+// Users List (Danışmanlar ve Yönetici)
 app.get('/api/users', (req, res) => {
   const db = readDB();
   res.json(db.users || []);
+});
+
+// Add New Consultant (Danışman Ekle)
+app.post('/api/users', (req, res) => {
+  const { name, role, phone } = req.body;
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: 'Danışman adı zorunludur' });
+  }
+
+  const db = readDB();
+  db.users = db.users || [];
+
+  const parts = name.trim().split(/\s+/);
+  const initials = parts.length >= 2 
+    ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+    : parts[0].substring(0, 2).toUpperCase();
+
+  const newUser = {
+    id: 'u' + Date.now(),
+    name: name.trim(),
+    role: role && role.trim() ? role.trim() : 'Gayrimenkul Danışmanı',
+    phone: phone ? phone.trim() : '',
+    avatar: initials,
+    isAdmin: false
+  };
+
+  db.users.push(newUser);
+  writeDB(db);
+  res.status(201).json(newUser);
+});
+
+// Delete Consultant (Danışman Sil - Sadece admin yetkisiyle, u1 korumalı)
+app.delete('/api/users/:id', (req, res) => {
+  const db = readDB();
+  const user = (db.users || []).find(u => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: 'Danışman bulunamadı' });
+  if (user.isAdmin || user.id === 'u1') {
+    return res.status(400).json({ error: 'Yönetici hesabı silinemez!' });
+  }
+
+  db.users = (db.users || []).filter(u => u.id !== req.params.id);
+  writeDB(db);
+  res.json({ success: true, message: 'Danışman silindi' });
 });
 
 // Listings (İlan Havuzu)
@@ -349,12 +393,58 @@ app.get('/api/listings', (req, res) => {
   res.json(list);
 });
 
-// Single Listing
+// Single Listing (client=1 modunda gizli iç notlar maskelenir)
 app.get('/api/listings/:id', (req, res) => {
   const db = readDB();
   const item = (db.listings || []).find(l => l.id === req.params.id);
   if (!item) return res.status(404).json({ error: 'İlan bulunamadı' });
+
+  if (req.query.client === '1') {
+    const clientSafe = { ...item };
+    delete clientSafe.internalNotes;
+    clientSafe.isClientView = true;
+    return res.json(clientSafe);
+  }
+
   res.json(item);
+});
+
+// Listing Customer Presentation QR Code
+app.get('/api/listings/:id/qr', async (req, res) => {
+  const db = readDB();
+  const item = (db.listings || []).find(l => l.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'İlan bulunamadı' });
+
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  const protocol = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
+  const isCloudHost = host && !host.includes('localhost') && !host.includes('127.0.0.1');
+  const publicBase = process.env.RENDER_EXTERNAL_URL || (isCloudHost ? `${protocol}://${host}` : `http://${getLocalIP()}:${PORT}`);
+
+  const clientUrl = `${publicBase}/?listing=${item.id}&client=1`;
+
+  try {
+    const qrData = await QRCode.toDataURL(clientUrl, {
+      margin: 2,
+      width: 320,
+      color: {
+        dark: '#0f172a',
+        light: '#ffffff'
+      }
+    });
+
+    res.json({
+      success: true,
+      clientUrl,
+      qrData,
+      title: item.title,
+      price: item.price,
+      consultantName: item.consultantName,
+      consultantPhone: item.consultantPhone
+    });
+  } catch (err) {
+    console.error('Listing QR error:', err);
+    res.status(500).json({ error: 'QR kod oluşturulamadı' });
+  }
 });
 
 // Create Listing

@@ -109,8 +109,8 @@ async function loadUsers() {
 
     const savedUserId = localStorage.getItem('aysa_active_user_id');
     const matched = state.users.find(u => u.id === savedUserId);
-    // Default to Murat Özcan (Patron)
-    state.currentUser = matched || state.users[0] || { name: 'Murat Özcan', role: 'Patron', id: 'u1', avatar: 'MÖ' };
+    // Default to Murat Özcan (Admin)
+    state.currentUser = matched || state.users[0] || { name: 'Murat Özcan', role: 'MURAT ÖZCAN (ADMİN)', id: 'u1', avatar: 'MÖ', isAdmin: true };
 
     updateCurrentUserUI();
     populateConsultantDropdowns();
@@ -121,9 +121,189 @@ async function loadUsers() {
 
 function updateCurrentUserUI() {
   if (!state.currentUser) return;
-  document.getElementById('current-user-avatar').innerText = state.currentUser.avatar || state.currentUser.name.substring(0, 2);
-  const adminBadge = state.currentUser.id === 'u1' && state.isAdminLoggedIn ? ' 👑 (Patron)' : '';
-  document.getElementById('current-user-name').innerText = state.currentUser.name + adminBadge;
+  const avatarEl = document.getElementById('current-user-avatar');
+  if (avatarEl) avatarEl.innerText = state.currentUser.avatar || state.currentUser.name.substring(0, 2);
+  const nameEl = document.getElementById('current-user-name');
+  if (nameEl) {
+    if (state.currentUser.isAdmin || state.currentUser.id === 'u1') {
+      nameEl.innerText = 'MURAT ÖZCAN (ADMİN)';
+    } else {
+      nameEl.innerText = `${state.currentUser.name} (${state.currentUser.role || 'Danışman'})`;
+    }
+  }
+}
+
+function handleUserBtnClick() {
+  if (!state.isAdminLoggedIn && (!state.currentUser || !state.currentUser.isAdmin)) {
+    document.getElementById('admin-user-input').value = '';
+    document.getElementById('admin-pass-input').value = '';
+    openModal('modal-admin-login');
+  } else {
+    // If admin is active, allow switching user
+    const list = state.users.map((u, i) => `${i + 1}) ${u.name} - ${u.role}`).join('\n');
+    const input = prompt(`Aktif Kullanıcı: ${state.currentUser.name}\n\nKullanıcı değiştirmek için sıra no yazın:\n${list}\n\n(Yönetici oturumunu kapatmak için 'cikis' yazın)`);
+    if (input === 'cikis') {
+      state.isAdminLoggedIn = false;
+      localStorage.removeItem('aysa_admin_token');
+      const nonAdmin = state.users.find(u => !u.isAdmin) || state.users[1] || state.users[0];
+      state.currentUser = nonAdmin;
+      localStorage.setItem('aysa_active_user_id', nonAdmin.id);
+      updateCurrentUserUI();
+      populateConsultantDropdowns();
+      alert('Yönetici oturumu kapatıldı.');
+    } else if (input) {
+      const idx = parseInt(input.trim()) - 1;
+      if (idx >= 0 && idx < state.users.length) {
+        state.currentUser = state.users[idx];
+        localStorage.setItem('aysa_active_user_id', state.currentUser.id);
+        updateCurrentUserUI();
+        populateConsultantDropdowns();
+        alert(`Aktif kullanıcı: ${state.currentUser.name}`);
+      }
+    }
+  }
+}
+
+async function handleAdminLogin(e) {
+  e.preventDefault();
+  const username = document.getElementById('admin-user-input').value.trim();
+  const password = document.getElementById('admin-pass-input').value.trim();
+
+  try {
+    const res = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+
+    const data = await res.json();
+    if (res.ok && data.success) {
+      state.isAdminLoggedIn = true;
+      state.currentUser = data.user;
+      localStorage.setItem('aysa_active_user_id', data.user.id);
+      localStorage.setItem('aysa_admin_token', data.token);
+
+      updateCurrentUserUI();
+      populateConsultantDropdowns();
+      closeModal('modal-admin-login');
+      alert('Yönetim Girişi Başarılı! (Admin yetkileri aktif)');
+      await loadListings();
+      await loadStats();
+    } else {
+      alert(data.error || 'Hatalı kullanıcı adı veya şifre!');
+      document.getElementById('admin-pass-input').value = '';
+    }
+  } catch (err) {
+    console.error('Login error:', err);
+    alert('Giriş yapılırken sunucu hatası oluştu.');
+  }
+}
+
+function openAddConsultantModal() {
+  if (!state.isAdminLoggedIn && (!state.currentUser || !state.currentUser.isAdmin)) {
+    alert('Danışman eklemek için lütfen önce Yönetim Girişi yapınız.');
+    openModal('modal-admin-login');
+    return;
+  }
+  document.getElementById('new-consultant-name').value = '';
+  document.getElementById('new-consultant-phone').value = '';
+  openModal('modal-add-consultant');
+}
+
+async function handleAddConsultant(e) {
+  e.preventDefault();
+  const name = document.getElementById('new-consultant-name').value.trim();
+  const role = document.getElementById('new-consultant-role').value.trim();
+  const phone = document.getElementById('new-consultant-phone').value.trim();
+
+  if (!name) return alert('Danışman adı zorunludur.');
+
+  try {
+    const res = await fetch('/api/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, role, phone })
+    });
+
+    if (res.ok) {
+      closeModal('modal-add-consultant');
+      await loadUsers();
+      await loadStats();
+      alert(`Danışman "${name}" başarıyla eklendi!`);
+    } else {
+      const err = await res.json();
+      alert(err.error || 'Danışman eklenirken hata oluştu.');
+    }
+  } catch (err) {
+    console.error('Add consultant error:', err);
+  }
+}
+
+async function deleteConsultant(id) {
+  if (!state.isAdminLoggedIn && (!state.currentUser || !state.currentUser.isAdmin)) {
+    alert('Danışman silmek için Yönetim Girişi yapmalısınız.');
+    openModal('modal-admin-login');
+    return;
+  }
+  if (!confirm('Bu danışmanı ofis kadrosundan silmek istediğinize emin misiniz?')) return;
+
+  try {
+    const res = await fetch(`/api/users/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      await loadUsers();
+      await loadStats();
+      alert('Danışman silindi.');
+    } else {
+      const err = await res.json();
+      alert(err.error || 'Danışman silinemedi.');
+    }
+  } catch (err) {
+    console.error('Delete consultant error:', err);
+  }
+}
+
+let activeClientQrInfo = null;
+
+async function openListingQrModal(listingId) {
+  const item = state.listings.find(l => l.id === listingId);
+  if (!item) return;
+
+  try {
+    const res = await fetch(`/api/listings/${listingId}/qr`);
+    const data = await res.json();
+    if (data.success && data.qrData) {
+      activeClientQrInfo = data;
+      document.getElementById('listing-qr-image').src = data.qrData;
+      document.getElementById('listing-qr-modal-title').innerText = `📲 ${item.title.substring(0, 24)}... QR Kodu`;
+      openModal('modal-listing-qr');
+    } else {
+      alert('QR kod oluşturulamadı.');
+    }
+  } catch (err) {
+    console.error('QR fetch error:', err);
+    alert('QR kod sunucu hatası.');
+  }
+}
+
+function copyClientLinkFromQR() {
+  if (!activeClientQrInfo || !activeClientQrInfo.clientUrl) return;
+  navigator.clipboard.writeText(activeClientQrInfo.clientUrl).then(() => {
+    alert('Müşteri sunum linki panoya kopyalandı:\n' + activeClientQrInfo.clientUrl);
+  }).catch(() => {
+    prompt('Müşteri linkini kopyalayabilirsiniz:', activeClientQrInfo.clientUrl);
+  });
+}
+
+function shareWhatsAppFromQR() {
+  if (!activeClientQrInfo || !activeClientQrInfo.clientUrl) return;
+  const msg = encodeURIComponent(
+    `🏢 *AYSA GAYRİMENKUL PORTFÖY SUNUMU*\n\n` +
+    `📍 *${activeClientQrInfo.title}*\n` +
+    `💰 *Fiyat:* ${formatTL(activeClientQrInfo.price)}\n` +
+    `👤 *Danışman:* ${activeClientQrInfo.consultantName || 'Murat Özcan'} (${activeClientQrInfo.consultantPhone || ''})\n\n` +
+    `🔗 *Detaylı Fotoğraf ve Parsel Bilgileri:*\n${activeClientQrInfo.clientUrl}`
+  );
+  window.open(`https://api.whatsapp.com/send?text=${msg}`, '_blank');
 }
 
 function populateConsultantDropdowns() {
@@ -212,8 +392,8 @@ function openNotificationsModal() {
 }
 
 function openBroadcastModal() {
-  if (!state.isAdminLoggedIn && state.currentUser.id !== 'u1') {
-    alert('Bu özelliği sadece Patron Murat Özcan kullanabilir. Lütfen önce patron girişi yapın.');
+  if (!state.isAdminLoggedIn && (!state.currentUser || !state.currentUser.isAdmin)) {
+    alert('Bu özelliği sadece MURAT ÖZCAN (ADMİN) kullanabilir. Lütfen önce Yönetim Girişi yapın.');
     openModal('modal-admin-login');
     return;
   }
@@ -232,7 +412,7 @@ async function handleSendBroadcast(e) {
       body: JSON.stringify({
         title,
         message,
-        sender: 'Murat Özcan (Patron)'
+        sender: 'MURAT ÖZCAN (ADMİN)'
       })
     });
 
@@ -246,46 +426,6 @@ async function handleSendBroadcast(e) {
   } catch (err) {
     console.error('Broadcast error:', err);
     alert('Bildirim gönderilirken hata oluştu.');
-  }
-}
-
-// --- ADMIN AUTH (MURAT ÖZCAN LOGIN) ---
-function handleUserBtnClick() {
-  if (state.currentUser.id === 'u1' && !state.isAdminLoggedIn) {
-    openModal('modal-admin-login');
-  } else {
-    openUserModal();
-  }
-}
-
-async function handleAdminLogin(e) {
-  e.preventDefault();
-  const username = document.getElementById('admin-user-input').value.trim();
-  const password = document.getElementById('admin-pass-input').value.trim();
-
-  try {
-    const res = await fetch('/api/admin/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password })
-    });
-
-    const data = await res.json();
-    if (data.success) {
-      state.isAdminLoggedIn = true;
-      localStorage.setItem('aysa_admin_token', data.token);
-      state.currentUser = state.users.find(u => u.id === 'u1') || state.currentUser;
-      localStorage.setItem('aysa_active_user_id', 'u1');
-      updateCurrentUserUI();
-      closeModal('modal-admin-login');
-      alert('👑 Hoş geldiniz Murat Bey! Patron yetkileriniz aktif edildi.');
-      switchTab('murat');
-    } else {
-      alert('❌ ' + (data.error || 'Giriş başarısız'));
-    }
-  } catch (err) {
-    console.error('Admin login error:', err);
-    alert('Sunucuya bağlanılamadı.');
   }
 }
 
@@ -453,16 +593,25 @@ function renderStories() {
     return;
   }
 
-  container.innerHTML = newest.map(item => `
-    <div class="story-card" onclick="openListingDetail('${item.id}')">
-      <div class="story-badge">YENİ</div>
-      <img src="${(item.photos && item.photos[0]) || '/aysa_logo.png'}" class="story-img" alt="${item.title}" onerror="this.onerror=null;this.src='/aysa_logo.png'">
-      <div class="story-info">
-        <div class="story-price">${formatTL(item.price)}</div>
-        <div class="story-title">${item.title}</div>
+  container.innerHTML = newest.map(item => {
+    const hasPhoto = item.photos && item.photos.length > 0;
+    return `
+      <div class="story-card" onclick="openListingDetail('${item.id}')">
+        <div class="story-badge">YENİ</div>
+        ${hasPhoto ? `
+          <img src="${item.photos[0]}" class="story-img" alt="${item.title}" onerror="this.onerror=null;this.src='/aysa_logo.png'">
+        ` : `
+          <div class="story-img" style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;">
+            <img src="/aysa_logo.png" style="width: 38px; height: 38px; object-fit: contain; opacity: 0.85;">
+          </div>
+        `}
+        <div class="story-info">
+          <div class="story-price">${formatTL(item.price)}</div>
+          <div class="story-title">${item.title}</div>
+        </div>
       </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 // --- RENDER LISTINGS (İLAN HAVUZU) ---
@@ -491,21 +640,33 @@ function renderListings() {
   }
 
   container.innerHTML = state.listings.map(item => {
-    const photo = (item.photos && item.photos[0]) || '/aysa_logo.png';
+    const hasPhoto = item.photos && item.photos.length > 0;
     const hasAdaParsel = item.ada || item.parsel;
     const parselText = hasAdaParsel ? `Ada: ${item.ada || '-'} / Parsel: ${item.parsel || '-'}` : null;
     const isSatilik = trNormalize(item.status).includes('sat');
 
     return `
       <div class="property-card" onclick="openListingDetail('${item.id}')">
-        <div class="card-image-box">
-          <img src="${photo}" class="card-image" alt="${item.title}" loading="lazy" onerror="this.onerror=null;this.src='/aysa_logo.png'">
-          <div class="card-overlay-badges">
-            <span class="badge-tag ${isSatilik ? 'satilik' : 'kiralik'}">${item.status}</span>
-            <span class="badge-tag">${item.type}</span>
+        ${hasPhoto ? `
+          <div class="card-image-box">
+            <img src="${item.photos[0]}" class="card-image" alt="${item.title}" loading="lazy" onerror="this.onerror=null;this.src='/aysa_logo.png'">
+            <div class="card-overlay-badges">
+              <span class="badge-tag ${isSatilik ? 'satilik' : 'kiralik'}">${item.status}</span>
+              <span class="badge-tag">${item.type}</span>
+            </div>
+            ${parselText ? `<div class="parsel-badge">📐 ${parselText}</div>` : ''}
           </div>
-          ${parselText ? `<div class="parsel-badge">📐 ${parselText}</div>` : ''}
-        </div>
+        ` : `
+          <div class="card-image-box" style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; height: 180px; position: relative;">
+            <img src="/aysa_logo.png" style="height: 48px; object-fit: contain; opacity: 0.85; margin-bottom: 6px;">
+            <span style="font-size: 0.72rem; color: #94a3b8; background: rgba(0,0,0,0.5); padding: 3px 8px; border-radius: 6px;">📷 Fotoğraf Bekleniyor</span>
+            <div class="card-overlay-badges">
+              <span class="badge-tag ${isSatilik ? 'satilik' : 'kiralik'}">${item.status}</span>
+              <span class="badge-tag">${item.type}</span>
+            </div>
+            ${parselText ? `<div class="parsel-badge">📐 ${parselText}</div>` : ''}
+          </div>
+        `}
 
         <div class="card-body">
           <div class="card-price-row">
@@ -724,10 +885,15 @@ function renderMuratDashboard() {
         <td><span style="font-weight: 700; color: var(--primary-light);">${c.listingCount} İlan</span></td>
         <td><span style="font-weight: 700; color: var(--accent-gold);">${c.demandCount} Talep</span></td>
         <td style="font-weight: 700; color: #10b981;">${formatTL(c.totalVolume)}</td>
-        <td>
+        <td style="display: flex; gap: 6px; align-items: center;">
           <button class="btn-primary" style="padding: 4px 10px; font-size: 0.75rem;" onclick="filterByConsultant('${c.userId}')">
             İlanlarını Gör
           </button>
+          ${(c.userId !== 'u1' && (state.isAdminLoggedIn || (state.currentUser && state.currentUser.isAdmin))) ? `
+            <button class="icon-btn" style="color: #ef4444; padding: 4px 8px; font-size: 0.75rem;" title="Danışmanı Sil" onclick="deleteConsultant('${c.userId}')">
+              🗑️ Sil
+            </button>
+          ` : ''}
         </td>
       </tr>
     `).join('');
@@ -1268,25 +1434,39 @@ function openListingDetail(id) {
   if (!item) return;
 
   const content = document.getElementById('detail-modal-content');
-  const photos = item.photos && item.photos.length > 0 ? item.photos : ['/aysa_logo.png'];
+  const hasPhotos = item.photos && item.photos.length > 0;
+  const photos = hasPhotos ? item.photos : [];
   const hasAdaParsel = item.ada || item.parsel;
   const isSatilik = trNormalize(item.status).includes('sat');
 
   content.innerHTML = `
-    <!-- Fotoğraf Galerisi -->
-    <div class="detail-gallery">
-      <img id="detail-main-img" src="${photos[0]}" alt="${item.title}" onerror="this.onerror=null;this.src='/aysa_logo.png'">
-    </div>
-    ${photos.length > 1 ? `
-      <div style="display: flex; gap: 8px; overflow-x: auto; padding: 6px 0;">
-        ${photos.map((p, idx) => `
-          <img src="${p}" style="width: 60px; height: 60px; border-radius: 8px; object-fit: cover; cursor: pointer; border: 2px solid ${idx === 0 ? 'var(--primary)' : '#2e3540'};" onclick="document.getElementById('detail-main-img').src='${p}'" onerror="this.onerror=null;this.src='/aysa_logo.png'">
-        `).join('')}
+    <!-- Fotoğraf Galerisi / Görsel Durumu -->
+    ${hasPhotos ? `
+      <div class="detail-gallery">
+        <img id="detail-main-img" src="${photos[0]}" alt="${item.title}" onerror="this.onerror=null;this.src='/aysa_logo.png'">
       </div>
-    ` : ''}
+      ${photos.length > 1 ? `
+        <div style="display: flex; gap: 8px; overflow-x: auto; padding: 6px 0;">
+          ${photos.map((p, idx) => `
+            <img src="${p}" style="width: 60px; height: 60px; border-radius: 8px; object-fit: cover; cursor: pointer; border: 2px solid ${idx === 0 ? 'var(--primary)' : '#2e3540'};" onclick="document.getElementById('detail-main-img').src='${p}'" onerror="this.onerror=null;this.src='/aysa_logo.png'">
+          `).join('')}
+        </div>
+      ` : ''}
+    ` : `
+      <div class="detail-gallery" style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 200px; border-radius: 12px; border: 1px dashed #334155; padding: 20px; text-align: center;">
+        <img src="/aysa_logo.png" style="height: 52px; object-fit: contain; opacity: 0.9; margin-bottom: 10px;">
+        <div style="font-weight: 700; color: #fff; font-size: 1.05rem;">Bu İlanda Henüz Fotoğraf Yok</div>
+        <p style="font-size: 0.85rem; color: #94a3b8; margin: 4px 0 12px 0;">Saha fotoğraflarını yüklemek için aşağıdaki 'Portföyü Düzenle' butonunu kullanabilirsiniz.</p>
+        ${!state.isClientView ? `
+          <button class="btn-primary" onclick="openEditListingModal('${item.id}')" style="font-size: 0.85rem; padding: 8px 18px;">
+            📷 Fotoğraf Ekle / Düzenle
+          </button>
+        ` : ''}
+      </div>
+    `}
 
     <!-- Fiyat & Kategori Başlığı -->
-    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-top: 14px;">
       <h2 style="font-size: 1.7rem; font-weight: 800; color: #fff;">${formatTL(item.price)}</h2>
       <span class="badge-tag ${isSatilik ? 'satilik' : 'kiralik'}">${item.status} ${item.type}</span>
     </div>
@@ -1326,19 +1506,24 @@ function openListingDetail(id) {
     </div>
 
     <!-- MÜŞTERİ PAYLAŞIM & AKSIYON SUITI -->
-    <div class="detail-actions-suite">
+    <div class="detail-actions-suite" style="margin-top: 14px;">
+      <button class="btn-action-suite" style="background: #2563eb; color: #fff;" onclick="openListingQrModal('${item.id}')">
+        📱 Müşteri Sunum QR Kodu
+      </button>
       <button class="btn-action-suite btn-whatsapp-suite" onclick="shareListingWhatsApp('${item.id}')">
         💬 Müşteriye WhatsApp ile Gönder
       </button>
       <button class="btn-action-suite btn-copy-suite" onclick="copyListingLink('${item.id}')">
         🔗 Müşteri Linkini Kopyala
       </button>
-      <button class="btn-action-suite btn-edit-suite" onclick="openEditListingModal('${item.id}')">
-        ✏️ Portföyü Düzenle
-      </button>
-      <button class="btn-action-suite btn-pdf-suite" onclick="printSingleListingPDF('${item.id}')">
-        🖨️ PDF Broşür Yazdır
-      </button>
+      ${!state.isClientView ? `
+        <button class="btn-action-suite btn-edit-suite" onclick="openEditListingModal('${item.id}')">
+          ✏️ Portföyü Düzenle
+        </button>
+        <button class="btn-action-suite btn-pdf-suite" onclick="printSingleListingPDF('${item.id}')">
+          🖨️ PDF Broşür Yazdır
+        </button>
+      ` : ''}
     </div>
 
     ${hasAdaParsel ? `
@@ -1350,7 +1535,7 @@ function openListingDetail(id) {
     ` : ''}
 
     <!-- Ofis İçi Gizli Notlar (Müşteriye paylaşılmaz) -->
-    ${item.internalNotes ? `
+    ${(!state.isClientView && item.internalNotes) ? `
       <div class="detail-notes-box" style="margin-top: 14px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
           <h5 style="color: var(--accent-gold); font-size: 0.85rem; font-weight: 700;">🔒 Ofis İçi Gizli Notlar</h5>
@@ -1363,19 +1548,23 @@ function openListingDetail(id) {
     <!-- Portföy Sorumlusu Danışman Künyesi -->
     <div style="background: #111316; border: 1px solid #2e3540; border-radius: 12px; padding: 14px; display: flex; align-items: center; justify-content: space-between; margin-top: 14px;">
       <div style="display: flex; align-items: center; gap: 10px;">
-        <div class="user-avatar-circle" style="width: 42px; height: 42px; font-size: 1rem;">${item.consultantName.substring(0, 2)}</div>
+        <div class="user-avatar-circle" style="width: 42px; height: 42px; font-size: 1rem;">${item.consultantName ? item.consultantName.substring(0, 2) : 'AY'}</div>
         <div>
           <span style="font-size: 0.72rem; color: #94a3b8; text-transform: uppercase;">Portföy Sahibi Danışman</span>
           <div style="color: #fff; font-weight: 700; font-size: 0.95rem;">${item.consultantName}</div>
           <div style="color: var(--primary-light); font-size: 0.82rem;">${item.consultantPhone || ''}</div>
         </div>
       </div>
-      <div style="display: flex; gap: 8px;">
+      <div style="display: flex; gap: 8px; align-items: center;">
         ${item.consultantPhone ? `
           <a href="tel:${item.consultantPhone}" class="icon-btn" title="Telefonla Ara">📞</a>
           <a href="https://wa.me/90${item.consultantPhone.replace(/[^0-9]/g, '')}" target="_blank" class="icon-btn" title="WhatsApp" style="color: #10b981;">💬</a>
         ` : ''}
-        <button class="icon-btn" style="color: #ef4444;" title="İlanı Sil" onclick="deleteListing('${item.id}')">🗑️</button>
+        ${(!state.isClientView && (state.isAdminLoggedIn || (state.currentUser && state.currentUser.isAdmin))) ? `
+          <button class="icon-btn" style="color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); padding: 6px 10px; border-radius: 8px;" title="İlanı Kaldır (Yönetici Yetkisi)" onclick="deleteListing('${item.id}')">
+            🗑️ Kaldır
+          </button>
+        ` : ''}
       </div>
     </div>
   `;
@@ -1384,7 +1573,12 @@ function openListingDetail(id) {
 }
 
 async function deleteListing(id) {
-  if (!confirm('Bu portföyü havuzdan silmek istediğinize emin misiniz?')) return;
+  if (!state.isAdminLoggedIn && (!state.currentUser || !state.currentUser.isAdmin)) {
+    alert('İlan kaldırma yetkisi sadece MURAT ÖZCAN (ADMİN) kullanıcısına aittir.\nLütfen Yönetim Girişi yapınız.');
+    openModal('modal-admin-login');
+    return;
+  }
+  if (!confirm('Bu portföyü havuzdan tamamen kaldırmak istediğinize emin misiniz?')) return;
   try {
     const res = await fetch(`/api/listings/${id}`, { method: 'DELETE' });
     if (res.ok) {
@@ -1392,7 +1586,7 @@ async function deleteListing(id) {
       await loadListings();
       await loadMatches();
       await loadStats();
-      alert('İlan silindi.');
+      alert('İlan başarıyla kaldırıldı.');
     }
   } catch (e) {
     console.error('Delete error:', e);
@@ -1480,12 +1674,12 @@ function printAllPortfolioPDF() {
         <img src="/aysa_logo.png" alt="AYSA Global Logo">
         <div>
           <h1 style="font-size: 20pt; margin: 0; color: #1b75bb;">AYSA GLOBAL GAYRİMENKUL</h1>
-          <p style="margin: 0; font-size: 9pt; color: #666;">Balıkesir Altıeylül Güncel Excel Portföy Listesi</p>
+          <p style="margin: 0; font-size: 9pt; color: #666;">Balıkesir Altıeylül Güncel Portföy Listesi</p>
         </div>
       </div>
       <div class="print-header-info">
         <h2>YÖNETİCİ PORTFÖY RAPORU</h2>
-        <p>Rapor Alan: Murat Özcan (Patron)</p>
+        <p>Rapor Alan: MURAT ÖZCAN (ADMİN)</p>
         <p>Tarih: ${now}</p>
       </div>
     </div>
