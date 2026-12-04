@@ -157,6 +157,40 @@ function applySystemConfig(cfg) {
     const colorCss = cfg.primaryColor ? `:root { --primary: ${cfg.primaryColor}; }` : '';
     styleTag.textContent = `${colorCss}\n${cfg.customCss || ''}`;
   }
+
+  const slotEl = document.getElementById('custom-header-slot');
+  if (slotEl) {
+    if (cfg.customHeaderHtml && cfg.customHeaderHtml.trim()) {
+      slotEl.innerHTML = cfg.customHeaderHtml;
+      slotEl.style.display = 'flex';
+    } else {
+      slotEl.innerHTML = '';
+      slotEl.style.display = 'none';
+    }
+  }
+
+  updateLiveClockState(!!cfg.showLiveClock);
+}
+
+let liveClockTimer = null;
+function updateLiveClockState(enabled) {
+  const clockEl = document.getElementById('live-clock-pill');
+  if (!clockEl) return;
+  if (liveClockTimer) {
+    clearInterval(liveClockTimer);
+    liveClockTimer = null;
+  }
+  if (!enabled) {
+    clockEl.style.display = 'none';
+    return;
+  }
+  const tick = () => {
+    const now = new Date();
+    clockEl.innerText = '🕒 ' + now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  };
+  tick();
+  clockEl.style.display = 'inline-flex';
+  liveClockTimer = setInterval(tick, 1000);
 }
 
 // --- INITIALIZATION ---
@@ -2080,6 +2114,7 @@ async function loadDevOverview() {
       document.getElementById('dev-cfg-maintenance').checked = !!cfg.maintenanceMode;
       document.getElementById('dev-cfg-watermark').checked = cfg.watermarkEnabled !== false;
       document.getElementById('dev-cfg-client-share').checked = cfg.clientShareEnabled !== false;
+      document.getElementById('dev-cfg-clock').checked = !!cfg.showLiveClock;
       document.getElementById('dev-cfg-css').value = cfg.customCss || '';
     }
 
@@ -2152,6 +2187,7 @@ async function saveDevConfig(e) {
     maintenanceMode: document.getElementById('dev-cfg-maintenance').checked,
     watermarkEnabled: document.getElementById('dev-cfg-watermark').checked,
     clientShareEnabled: document.getElementById('dev-cfg-client-share').checked,
+    showLiveClock: document.getElementById('dev-cfg-clock').checked,
     customCss: document.getElementById('dev-cfg-css').value
   };
 

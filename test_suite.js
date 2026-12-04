@@ -264,8 +264,8 @@ async function runTests() {
     check('Kicked session is immediately rejected (401)', c1AfterKick.status === 401);
 
     // Live config & Maintenance mode
-    const cfgOn = await request(baseUrl, 'PUT', '/api/dev/config', { maintenanceMode: true, siteTitle: 'AYSA TEST', customCss: 'body { opacity: 1; }' }, devToken);
-    check('dev-yigit activates maintenance mode and custom CSS live', cfgOn.status === 200 && cfgOn.json.systemConfig.maintenanceMode === true);
+    const cfgOn = await request(baseUrl, 'PUT', '/api/dev/config', { maintenanceMode: true, showLiveClock: true, siteTitle: 'AYSA TEST', customCss: 'body { opacity: 1; }' }, devToken);
+    check('dev-yigit activates maintenance mode, live clock and custom CSS live', cfgOn.status === 200 && cfgOn.json.systemConfig.maintenanceMode === true && cfgOn.json.systemConfig.showLiveClock === true);
 
     const muratDuringMaint = await request(baseUrl, 'GET', '/api/listings', null, adminToken);
     check('muratozcan blocked during maintenance mode (503)', muratDuringMaint.status === 503);
@@ -273,9 +273,9 @@ async function runTests() {
     const devDuringMaint = await request(baseUrl, 'GET', '/api/listings', null, devToken);
     check('dev-yigit still has full access during maintenance mode', devDuringMaint.status === 200);
 
-    await request(baseUrl, 'PUT', '/api/dev/config', { maintenanceMode: false, siteTitle: 'AYSA GAYRİMENKUL', customCss: '' }, devToken);
+    await request(baseUrl, 'PUT', '/api/dev/config', { maintenanceMode: false, showLiveClock: false, siteTitle: 'AYSA GAYRİMENKUL', customCss: '' }, devToken);
     const pubCfg = await request(baseUrl, 'GET', '/api/config/public');
-    check('Public config reflects restored live settings', pubCfg.status === 200 && pubCfg.json.maintenanceMode === false && pubCfg.json.siteTitle === 'AYSA GAYRİMENKUL');
+    check('Public config reflects restored live settings', pubCfg.status === 200 && pubCfg.json.maintenanceMode === false && pubCfg.json.showLiveClock === false && pubCfg.json.siteTitle === 'AYSA GAYRİMENKUL');
 
     // Live Raw DB editor
     const rawNotifs = await request(baseUrl, 'PUT', '/api/dev/raw-db', { section: 'notifications', data: [{ id: 'n-dev', sender: 'dev-yigit', title: 'Live Edit', message: 'OK', createdAt: new Date().toISOString() }] }, devToken);

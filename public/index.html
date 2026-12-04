@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=3.3">
+  <link rel="stylesheet" href="/style.css?v=3.4">
   <style id="dev-custom-css"></style>
 </head>
 <body>
@@ -91,6 +91,8 @@
         </div>
 
         <div class="header-actions">
+          <div id="custom-header-slot" style="display: none;"></div>
+          <div id="live-clock-pill" class="live-clock-pill" style="display: none;"></div>
           <!-- Notification Bell -->
           <button class="icon-btn" id="notif-bell-btn" onclick="openNotificationsModal()" title="Bildirimler" style="position: relative;">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
@@ -410,6 +412,10 @@
               <label class="checkbox-card">
                 <input type="checkbox" id="dev-cfg-client-share" checked>
                 <span>🔗 Müşteri Sunum Linkleri Açık</span>
+              </label>
+              <label class="checkbox-card">
+                <input type="checkbox" id="dev-cfg-clock">
+                <span>🕒 Üst Barda Canlı Saat Göster</span>
               </label>
             </div>
 
@@ -845,6 +851,6 @@
   <!-- PRINT CONTAINER -->
   <div id="print-container"></div>
 
-  <script src="/app.js?v=3.3"></script>
+  <script src="/app.js?v=3.4"></script>
 </body>
 </html>

@@ -2096,3 +2096,15 @@ body {
 .dev-req-item.done {
   opacity: 0.6;
 }
+
+.live-clock-pill {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--primary-light);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: var(--radius-full);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

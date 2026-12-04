@@ -108,7 +108,9 @@ function buildDefaultSystemConfig() {
     maintenanceMode: false,
     watermarkEnabled: true,
     clientShareEnabled: true,
+    showLiveClock: false,
     globalBannerText: '',
+    customHeaderHtml: '',
     customCss: ''
   };
 }
@@ -669,7 +671,9 @@ app.get('/api/config/public', (req, res) => {
     maintenanceMode: !!cfg.maintenanceMode,
     watermarkEnabled: cfg.watermarkEnabled !== false,
     clientShareEnabled: cfg.clientShareEnabled !== false,
+    showLiveClock: !!cfg.showLiveClock,
     globalBannerText: cfg.globalBannerText || '',
+    customHeaderHtml: cfg.customHeaderHtml || '',
     customCss: cfg.customCss || ''
   });
 });
@@ -1516,7 +1520,9 @@ app.put('/api/dev/config', requireAuth, requireSuperAdmin, async (req, res) => {
     maintenanceMode: req.body.maintenanceMode !== undefined ? !!req.body.maintenanceMode : cur.maintenanceMode,
     watermarkEnabled: req.body.watermarkEnabled !== undefined ? !!req.body.watermarkEnabled : cur.watermarkEnabled,
     clientShareEnabled: req.body.clientShareEnabled !== undefined ? !!req.body.clientShareEnabled : cur.clientShareEnabled,
+    showLiveClock: req.body.showLiveClock !== undefined ? !!req.body.showLiveClock : !!cur.showLiveClock,
     globalBannerText: req.body.globalBannerText !== undefined ? String(req.body.globalBannerText).trim() : cur.globalBannerText,
+    customHeaderHtml: req.body.customHeaderHtml !== undefined ? String(req.body.customHeaderHtml) : (cur.customHeaderHtml || ''),
     customCss: req.body.customCss !== undefined ? String(req.body.customCss) : cur.customCss
   };
   db.systemConfig = nextCfg;
@@ -1687,7 +1693,9 @@ ${JSON.stringify({
     maintenanceMode: curCfg.maintenanceMode,
     watermarkEnabled: curCfg.watermarkEnabled,
     clientShareEnabled: curCfg.clientShareEnabled,
-    globalBannerText: curCfg.globalBannerText
+    showLiveClock: !!curCfg.showLiveClock,
+    globalBannerText: curCfg.globalBannerText,
+    customHeaderHtml: curCfg.customHeaderHtml || ''
   }, null, 2)}
 
 Mevcut özel CSS:
@@ -1697,14 +1705,14 @@ Sayfadaki ana CSS seçicileri:
 body, .top-header, .brand-logo, .nav-tabs-wrapper, .tab-btn, .property-card, .card-price, .card-title, .card-location, .badge-tag, .btn-primary, .fab-btn, .demand-card, .murat-abi-banner
 
 Görevin:
-1) İstek sadece renk, yazı, başlık, üst duyuru banner'ı, tema, kart görünümü/CSS, bakım modu, filigran, müşteri paylaşım ayarı veya örnek/test ilanı/talebi ekleme-düzenleme gibi canlı yapılabilecek bir şeyse "mode": "apply_live" seç ve değişiklikleri üret.
+1) İstek renk, yazı, başlık, üst duyuru banner'ı, canlı saat (showLiveClock: true/false), üst bar özel rozet/HTML (customHeaderHtml), tema, kart görünümü/CSS, bakım modu, filigran, müşteri paylaşım ayarı veya örnek/test ilanı ekleme gibi canlı yapılabilecek bir şeyse "mode": "apply_live" seç ve değişiklikleri üret.
 2) İstek yeni sayfa, harita entegrasyonu, Excel import, yeni backend özelliği gibi kaynak kod dosyası değişikliği gerektiriyorsa "mode": "queue_code_task" seç, nedenini kısaca açıkla ve "codeTaskTitle" doldur (kuyruğa kaydedilecek).
 
 Yalnızca geçerli JSON döndür:
 {
   "mode": "apply_live" | "queue_code_task" | "answer_only",
   "reply": "Türkçe kısa ve net özet",
-  "configPatch": { "siteTitle"?: string, "siteSubtitle"?: string, "primaryColor"?: "#hex", "maintenanceMode"?: boolean, "watermarkEnabled"?: boolean, "clientShareEnabled"?: boolean, "globalBannerText"?: string },
+  "configPatch": { "siteTitle"?: string, "siteSubtitle"?: string, "primaryColor"?: "#hex", "maintenanceMode"?: boolean, "watermarkEnabled"?: boolean, "clientShareEnabled"?: boolean, "showLiveClock"?: boolean, "globalBannerText"?: string, "customHeaderHtml"?: string },
   "appendCustomCss"?: string,
   "replaceCustomCss"?: string,
   "addListings"?: [{ "title": string, "type": "Konut"|"Arsa"|"Tarla"|"Ticari", "status": "Satılık"|"Kiralık", "price": number, "m2": number, "rooms"?: string, "floor"?: string, "district": string, "neighborhood": string, "ada"?: string, "parsel"?: string }],
@@ -1712,29 +1720,42 @@ Yalnızca geçerli JSON döndür:
 }`;
 
   try {
-    const geminiRes = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: sysInstruction }] },
-          contents: [{ role: 'user', parts: [{ text: promptText }] }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.3
-          }
-        })
-      }
-    );
+    const candidateModels = ['gemini-3.5-flash-lite', 'gemini-3-flash', 'gemini-2.5-flash-lite'];
+    let geminiRes = null;
+    let geminiJson = null;
+    let usedModel = candidateModels[0];
 
-    const geminiJson = await geminiRes.json();
-    if (!geminiRes.ok) {
-      const errMsg = (geminiJson && geminiJson.error && geminiJson.error.message) || `HTTP ${geminiRes.status}`;
-      return res.status(400).json({ error: `Gemini API hatası: ${errMsg}` });
+    for (const modelName of candidateModels) {
+      usedModel = modelName;
+      geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sysInstruction }] },
+            contents: [{ role: 'user', parts: [{ text: promptText }] }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.3
+            }
+          })
+        }
+      );
+      geminiJson = await geminiRes.json();
+      if (geminiRes.ok) break;
+      const msg = (geminiJson && geminiJson.error && geminiJson.error.message) || '';
+      if (!/no longer available|not found|deprecated|not supported/i.test(msg)) {
+        break;
+      }
+    }
+
+    if (!geminiRes || !geminiRes.ok) {
+      const errMsg = (geminiJson && geminiJson.error && geminiJson.error.message) || `HTTP ${geminiRes ? geminiRes.status : 'ERR'}`;
+      return res.status(400).json({ error: `Gemini API hatası (${usedModel}): ${errMsg}` });
     }
 
     const rawText =
@@ -1754,7 +1775,7 @@ Yalnızca geçerli JSON döndür:
     const appliedChanges = [];
 
     if (parsed.configPatch && typeof parsed.configPatch === 'object') {
-      const allowed = ['siteTitle', 'siteSubtitle', 'primaryColor', 'maintenanceMode', 'watermarkEnabled', 'clientShareEnabled', 'globalBannerText'];
+      const allowed = ['siteTitle', 'siteSubtitle', 'primaryColor', 'maintenanceMode', 'watermarkEnabled', 'clientShareEnabled', 'showLiveClock', 'globalBannerText', 'customHeaderHtml'];
       for (const k of allowed) {
         if (parsed.configPatch[k] !== undefined) {
           curCfg[k] = parsed.configPatch[k];
