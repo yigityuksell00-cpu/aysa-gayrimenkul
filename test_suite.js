@@ -1,0 +1,253 @@
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+
+// Run tests in isolated temp DATA_DIR so production data/database.json stays completely clean
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aysa-test-'));
+process.env.DATA_DIR = tempDir;
+process.env.SESSION_SECRET = 'test-secret-key-aysa';
+
+const { app, readDB } = require('./server');
+
+function request(baseUrl, method, urlPath, body = null, token = null) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(baseUrl + urlPath);
+    const headers = {};
+    let payload = null;
+    if (body !== null) {
+      payload = JSON.stringify(body);
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(payload);
+    }
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const req = http.request(
+      {
+        hostname: url.hostname,
+        port: url.port,
+        path: url.pathname + url.search,
+        method,
+        headers
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (chunk) => (data += chunk));
+        res.on('end', () => {
+          let json = null;
+          try {
+            json = JSON.parse(data);
+          } catch {}
+          resolve({ status: res.statusCode, headers: res.headers, text: data, json });
+        });
+      }
+    );
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+async function runTests() {
+  readDB();
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  const port = server.address().port;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  let passed = 0;
+  function check(name, cond) {
+    assert(cond, `FAILED: ${name}`);
+    passed++;
+    console.log(`  ✓ ${name}`);
+  }
+
+  try {
+    console.log('Running AYSA Gayrimenkul Test Suite...\n');
+
+    // 1. Health & Unauthenticated Protection
+    const health = await request(baseUrl, 'GET', '/api/health');
+    check('Health endpoint returns 200', health.status === 200 && health.json.ok === true);
+
+    for (const ep of ['/api/listings', '/api/demands', '/api/users', '/api/stats', '/api/notifications', '/api/admin/backup-status']) {
+      const r = await request(baseUrl, 'GET', ep);
+      check(`Unauthenticated GET ${ep} blocked with 401`, r.status === 401);
+    }
+
+    // 2. Login tests for muratozcan (1919) and 1..8 (12345)
+    const badLogin = await request(baseUrl, 'POST', '/api/auth/login', { username: 'muratozcan', password: 'wrong' });
+    check('Wrong password rejected with 401', badLogin.status === 401);
+
+    const adminLogin = await request(baseUrl, 'POST', '/api/auth/login', { username: 'muratozcan', password: '1919' });
+    check('muratozcan logs in with 1919 as admin', adminLogin.status === 200 && adminLogin.json.user.isAdmin === true);
+    const adminToken = adminLogin.json.token;
+
+    const userTokens = {};
+    for (let i = 1; i <= 8; i++) {
+      const uLogin = await request(baseUrl, 'POST', '/api/auth/login', { username: String(i), password: '12345' });
+      check(`User ${i} logs in with 12345 (non-admin)`, uLogin.status === 200 && uLogin.json.user.isAdmin === false);
+      userTokens[i] = uLogin.json.token;
+    }
+
+    // 3. Admin creates & edits custom user (e.g. Yiğit Yüksel)
+    const nonAdminCreateUser = await request(baseUrl, 'POST', '/api/users', { name: 'Hacker', username: 'h1', password: '123' }, userTokens[1]);
+    check('Non-admin cannot create users (403)', nonAdminCreateUser.status === 403);
+
+    const createYigit = await request(
+      baseUrl,
+      'POST',
+      '/api/users',
+      { name: 'Yiğit Yüksel', username: 'yigityuksel', password: 'yy2026', phone: '0530 111 22 33', role: 'Gayrimenkul Danışmanı' },
+      adminToken
+    );
+    check('Admin creates Yiğit Yüksel with custom username & password', createYigit.status === 201 && createYigit.json.username === 'yigityuksel');
+    const yigitId = createYigit.json.id;
+
+    const yigitLogin = await request(baseUrl, 'POST', '/api/auth/login', { username: 'yigityuksel', password: 'yy2026' });
+    check('Yiğit Yüksel logs in with assigned credentials', yigitLogin.status === 200 && yigitLogin.json.user.name === 'Yiğit Yüksel');
+    const yigitToken = yigitLogin.json.token;
+
+    // Deactivate & reactivate & password change
+    const deactivateYigit = await request(baseUrl, 'PUT', `/api/users/${yigitId}`, { active: false }, adminToken);
+    check('Admin deactivates Yiğit Yüksel', deactivateYigit.status === 200 && deactivateYigit.json.active === false);
+
+    const yigitBlocked = await request(baseUrl, 'GET', '/api/auth/me', null, yigitToken);
+    check('Deactivated user token is rejected immediately (401)', yigitBlocked.status === 401);
+
+    const reactivateYigit = await request(baseUrl, 'PUT', `/api/users/${yigitId}`, { active: true, password: 'newpass77' }, adminToken);
+    check('Admin reactivates Yiğit Yüksel and resets password', reactivateYigit.status === 200);
+
+    const yigitRelogin = await request(baseUrl, 'POST', '/api/auth/login', { username: 'yigityuksel', password: 'newpass77' });
+    check('Yiğit Yüksel logs in with new password', yigitRelogin.status === 200);
+
+    // 4. Listings CRUD, creator attribution, permissions, and filters
+    const onePxPngB64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const createListing1 = await request(
+      baseUrl,
+      'POST',
+      '/api/listings',
+      {
+        title: 'Köseler Yatırımlık Arsa',
+        type: 'Arsa',
+        status: 'Satılık',
+        price: 3000000,
+        m2: 650,
+        district: 'Altıeylül',
+        neighborhood: 'Köseler Mh.',
+        ada: '113',
+        parsel: '5',
+        internalNotes: 'GİZLİ TABAN FİYAT: 2.7M',
+        photos: [onePxPngB64]
+      },
+      userTokens[1]
+    );
+    check('Consultant 1 creates listing with base64 photo', createListing1.status === 201 && createListing1.json.createdByName === 'Danışman 1');
+    check('Uploaded photo saved to /uploads/', createListing1.json.photos[0].startsWith('/uploads/aysa_'));
+    const lst1Id = createListing1.json.id;
+
+    // Permission check: Consultant 2 cannot edit/delete Consultant 1's listing
+    const u2Edit = await request(baseUrl, 'PUT', `/api/listings/${lst1Id}`, { price: 1 }, userTokens[2]);
+    check('Consultant 2 blocked from editing Consultant 1 listing (403)', u2Edit.status === 403);
+
+    const u2Del = await request(baseUrl, 'DELETE', `/api/listings/${lst1Id}`, null, userTokens[2]);
+    check('Consultant 2 blocked from deleting Consultant 1 listing (403)', u2Del.status === 403);
+
+    // Owner (Consultant 1) can edit their own listing
+    const u1Edit = await request(baseUrl, 'PUT', `/api/listings/${lst1Id}`, { price: 3100000 }, userTokens[1]);
+    check('Consultant 1 can edit own listing', u1Edit.status === 200 && u1Edit.json.price === 3100000);
+
+    // Public client presentation endpoint hides internalNotes
+    const publicView = await request(baseUrl, 'GET', `/api/public/listing/${lst1Id}`);
+    check(
+      'Public client endpoint returns listing without internalNotes',
+      publicView.status === 200 &&
+        publicView.json.title === 'Köseler Yatırımlık Arsa' &&
+        publicView.json.internalNotes === undefined &&
+        publicView.json.createdByUsername === undefined
+    );
+
+    // Search & Turkish normalization & consultantId filter
+    const searchRes = await request(baseUrl, 'GET', '/api/listings?search=koseler', null, userTokens[2]);
+    check('Turkish normalized search finds Köseler via koseler', searchRes.status === 200 && searchRes.json.length === 1);
+
+    const consFilterHit = await request(baseUrl, 'GET', `/api/listings?consultantId=${encodeURIComponent(createListing1.json.consultantId)}`, null, adminToken);
+    const consFilterMiss = await request(baseUrl, 'GET', '/api/listings?consultantId=u-d2', null, adminToken);
+    check('consultantId filter works accurately', consFilterHit.json.length === 1 && consFilterMiss.json.length === 0);
+
+    // Admin can edit any listing
+    const adminEdit = await request(baseUrl, 'PUT', `/api/listings/${lst1Id}`, { price: 3200000 }, adminToken);
+    check('Admin muratozcan can edit any listing', adminEdit.status === 200 && adminEdit.json.price === 3200000);
+
+    // 5. Demands & Smart Matching
+    const demandRes = await request(
+      baseUrl,
+      'POST',
+      '/api/demands',
+      {
+        clientName: 'Ahmet Bey',
+        clientPhone: '0532 555 44 33',
+        type: 'Arsa',
+        status: 'Satılık',
+        district: 'Altıeylül',
+        budgetMin: 2000000,
+        budgetMax: 4000000,
+        notes: 'Yatırımlık arsa'
+      },
+      userTokens[3]
+    );
+    check('Consultant 3 creates demand', demandRes.status === 201 && demandRes.json.createdByName === 'Danışman 3');
+    const dmdId = demandRes.json.id;
+
+    const matchesRes = await request(baseUrl, 'GET', '/api/matches', null, userTokens[3]);
+    check('Smart matching links Ahmet Bey demand to Köseler Arsa', matchesRes.status === 200 && matchesRes.json.length === 1 && matchesRes.json[0].matchedCount === 1);
+
+    const editDemandRes = await request(baseUrl, 'PUT', `/api/demands/${dmdId}`, { budgetMax: 4500000 }, userTokens[3]);
+    check('Owner can edit demand', editDemandRes.status === 200 && editDemandRes.json.budgetMax === 4500000);
+
+    // 6. Notifications & Backup Download/Restore
+    const nonAdminNotif = await request(baseUrl, 'POST', '/api/notifications', { title: 'Test', message: 'Hi' }, userTokens[1]);
+    check('Non-admin cannot send broadcast notification (403)', nonAdminNotif.status === 403);
+
+    const adminNotif = await request(baseUrl, 'POST', '/api/notifications', { title: 'Toplantı', message: 'Saat 15:00' }, adminToken);
+    check('Admin sends broadcast notification', adminNotif.status === 201);
+
+    const backupManual = await request(baseUrl, 'POST', '/api/admin/backup-now', {}, adminToken);
+    check('Admin creates manual backup snapshot', backupManual.status === 200 && backupManual.json.success === true);
+
+    const backupDownload = await request(baseUrl, 'GET', '/api/admin/backup-download', null, adminToken);
+    check('Admin downloads full portable backup JSON including uploads', backupDownload.status === 200 && backupDownload.json.database.listings.length === 1 && Object.keys(backupDownload.json.uploads).length >= 1);
+
+    // Admin deletes listing & restores from backup
+    await request(baseUrl, 'DELETE', `/api/listings/${lst1Id}`, null, adminToken);
+    const afterDel = await request(baseUrl, 'GET', '/api/listings', null, adminToken);
+    check('Listing deleted by admin', afterDel.json.length === 0);
+
+    const restoreRes = await request(baseUrl, 'POST', '/api/admin/backup-restore', backupDownload.json, adminToken);
+    check('Backup restore succeeds', restoreRes.status === 200 && restoreRes.json.listingsCount === 1);
+
+    const afterRestore = await request(baseUrl, 'GET', '/api/listings', null, adminToken);
+    check('Restored listing is back in database', afterRestore.json.length === 1 && afterRestore.json[0].id === lst1Id);
+
+    // 7. Static HTML-JS DOM ID consistency check (excluding dynamically injected innerHTML IDs)
+    const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
+    const js = fs.readFileSync(path.join(__dirname, 'public', 'app.js'), 'utf8');
+    const dynamicIds = new Set(['detail-main-img', 'client-main-img']);
+    const htmlIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map(m => m[1]));
+    const jsIds = [...new Set([...js.matchAll(/getElementById\('([^']+)'\)/g)].map(m => m[1]))];
+    const missingIds = jsIds.filter(id => !htmlIds.has(id) && !dynamicIds.has(id));
+    check(`All ${jsIds.length} static DOM IDs in app.js exist in index.html (missing: ${missingIds.join(',') || 'none'})`, missingIds.length === 0);
+
+    console.log(`\nALL ${passed} TESTS PASSED!`);
+  } finally {
+    server.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+runTests().catch((err) => {
+  console.error('\nTEST FAILURE:', err);
+  process.exit(1);
+});

@@ -1147,17 +1147,6 @@ body {
   }
 }
 
-/* ===================================================
-   RESPONSIVE DESIGN (MOBILE & TABLET OPTIMIZATIONS)
-=================================================== */
-
-/* Desktop & Tablet: Hide bottom mobile navigation */
-@media (min-width: 769px) {
-  .bottom-nav {
-    display: none !important;
-  }
-}
-
 /* Mobile Screens (iPhones & Androids): Clean app feel */
 @media (max-width: 768px) {
   body {
@@ -1185,24 +1174,6 @@ body {
     display: none !important;
   }
 
-  /* Hide QR connect button on mobile (user is already on mobile!) */
-  .qr-connect-btn {
-    display: none !important;
-  }
-
-  .user-badge-btn {
-    padding: 4px 10px;
-    font-size: 0.78rem;
-    gap: 6px;
-  }
-
-  .user-badge-btn span {
-    max-width: 100px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   /* Hide duplicate top tabs on mobile - bottom nav handles this */
   .nav-tabs-wrapper {
     display: none !important;
@@ -1210,16 +1181,13 @@ body {
 
   /* Filter & Search Bar on Mobile */
   .filter-container {
-    padding: 10px 0;
+    padding: 6px 0;
     gap: 8px;
   }
 
-  .search-input-box {
-    padding: 9px 12px;
-  }
-
   .search-input-box input {
-    font-size: 0.85rem;
+    font-size: 16px;
+    padding: 10px 14px 10px 40px;
   }
 
   .chip-group {
@@ -1778,3 +1746,253 @@ body {
   align-items: center;
 }
 
+
+/* ===================================================
+   LOGIN GATE, CLIENT VIEW & ADMIN IMPROVEMENTS
+=================================================== */
+.login-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at top, rgba(27, 117, 187, 0.18), transparent 55%), var(--bg-main);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 28px 24px;
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+}
+
+.login-logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  box-shadow: 0 0 20px var(--primary-glow);
+  object-fit: cover;
+  margin-bottom: 12px;
+}
+
+.login-card h1 {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.login-subtitle {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  margin-bottom: 20px;
+}
+
+.login-card .form-group {
+  text-align: left;
+}
+
+.login-error-box {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  margin-bottom: 14px;
+  text-align: left;
+}
+
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-wrap .form-input {
+  padding-right: 42px;
+}
+
+.toggle-pass-btn {
+  position: absolute;
+  right: 8px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 4px;
+  opacity: 0.75;
+}
+
+.user-badge-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  padding: 5px 12px;
+  border-radius: var(--radius-full);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.logout-btn {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.logout-btn:hover {
+  background: #ef4444;
+  color: #fff;
+}
+
+.sub-filter-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.compact-select {
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  background: var(--bg-card);
+}
+
+.client-presentation-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-md);
+}
+
+.photo-cover-btn {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  right: 3px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  border: 1px solid #334155;
+  border-radius: 4px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.photo-cover-btn:hover {
+  background: var(--primary);
+  color: #fff;
+}
+
+.checkbox-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-main);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.84rem;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.status-pill {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.status-pill.active {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.status-pill.passive {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.backup-panel-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 18px;
+}
+
+.backup-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.backup-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-secondary-outline {
+  background: var(--bg-main);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-secondary-outline:hover {
+  border-color: var(--primary);
+}
+
+.backup-warning-box {
+  margin-top: 12px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fcd34d;
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 768px) {
+  .user-badge-pill span {
+    max-width: 90px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sub-filter-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .form-input,
+  .form-select,
+  .form-textarea {
+    font-size: 16px;
+  }
+}

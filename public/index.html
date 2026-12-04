@@ -3,9 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>AYSA Gayrimenkul - Balıkesir Altıeylül Portföy & Talep Havuzu</title>
-  
-  <!-- PWA & Mobile Meta Tags -->
+  <title>AYSA Gayrimenkul - Portföy & Talep Havuzu</title>
+
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#111316">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,278 +13,341 @@
   <link rel="apple-touch-icon" href="/aysa_logo.png">
   <link rel="icon" type="image/png" href="/aysa_logo.png">
 
-  <!-- Google Fonts: Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-  <link rel="stylesheet" href="/style.css?v=2.2">
+  <link rel="stylesheet" href="/style.css?v=3.0">
 </head>
 <body>
 
-  <!-- In-App Notification Toast Container -->
-  <div id="toast-notification-banner" class="toast-notification" onclick="openNotificationsModal()">
-    <div class="toast-icon">📢</div>
+  <!-- In-App Notification Toast -->
+  <div id="toast-notification-banner" class="toast-notification" onclick="handleToastClick()">
+    <div class="toast-icon" id="toast-icon">📢</div>
     <div class="toast-text">
-      <strong id="toast-title">Yönetici Bildirimi</strong>
-      <p id="toast-desc">Yeni mesaj</p>
+      <strong id="toast-title">Bilgi</strong>
+      <p id="toast-desc"></p>
     </div>
   </div>
 
-  <!-- Top Fixed Header -->
-  <header class="top-header">
-    <div class="header-content">
-      <div class="brand-section" onclick="switchTab('havuz')">
-        <img src="/aysa_logo.png" alt="AYSA Gayrimenkul Logo" class="brand-logo" id="header-logo">
-        <div class="brand-title">
-          <h1>AYSA <span style="font-size: 0.8rem; font-weight: 400; color: #94a3b8;">GLOBAL</span></h1>
-          <div class="badge-sub">Balıkesir Altıeylül Havuzu</div>
+  <!-- ================= LOGIN GATE SCREEN ================= -->
+  <div id="login-screen" class="login-screen" style="display: none;">
+    <div class="login-card">
+      <img src="/aysa_logo.png" alt="AYSA Gayrimenkul" class="login-logo">
+      <h1>AYSA GAYRİMENKUL</h1>
+      <p class="login-subtitle">Ofis Portföy & Talep Havuzu</p>
+
+      <div id="login-error-box" class="login-error-box" style="display: none;"></div>
+
+      <form id="login-form" onsubmit="handleLoginSubmit(event)">
+        <div class="form-group">
+          <label for="login-username">Kullanıcı Adı</label>
+          <input type="text" class="form-input" id="login-username" placeholder="Örn: 1 veya muratozcan" required autocomplete="username">
         </div>
-      </div>
-
-      <div class="header-actions">
-        <!-- Notification Bell -->
-        <button class="icon-btn" id="notif-bell-btn" onclick="openNotificationsModal()" title="Bildirimler" style="position: relative;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-          <span class="notif-badge-dot" id="notif-badge-count">2</span>
+        <div class="form-group" style="margin-top: 12px;">
+          <label for="login-password">Şifre</label>
+          <div class="password-input-wrap">
+            <input type="password" class="form-input" id="login-password" placeholder="Şifrenizi girin" required autocomplete="current-password">
+            <button type="button" class="toggle-pass-btn" onclick="togglePasswordVisibility('login-password', this)" title="Şifreyi Göster/Gizle">👁️</button>
+          </div>
+        </div>
+        <button type="submit" id="btn-login-submit" class="btn-primary" style="width: 100%; margin-top: 18px; padding: 14px; font-size: 1rem;">
+          Giriş Yap
         </button>
+      </form>
+    </div>
+  </div>
 
-        <!-- Active User / Login Button -->
-        <div class="user-selector-wrapper">
-          <button class="user-badge-btn" id="current-user-btn" onclick="handleUserBtnClick()">
+  <!-- ================= PUBLIC CLIENT PRESENTATION VIEW ================= -->
+  <div id="client-presentation-screen" style="display: none;">
+    <div class="client-mode-bar">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <img src="/aysa_logo.png" alt="AYSA" style="width: 32px; height: 32px; border-radius: 50%; border: 1px solid #fff;">
+        <span>AYSA Gayrimenkul • Portföy Sunumu</span>
+      </div>
+    </div>
+    <div class="app-container" style="padding-top: 18px; max-width: 780px;">
+      <div id="client-presentation-content" class="client-presentation-card">
+        <div style="text-align: center; padding: 50px 20px; color: #94a3b8;">İlan bilgileri yükleniyor...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN OFFICE APPLICATION ================= -->
+  <div id="main-app-shell" style="display: none;">
+
+    <!-- Top Fixed Header -->
+    <header class="top-header">
+      <div class="header-content">
+        <div class="brand-section" onclick="switchTab('havuz')">
+          <img src="/aysa_logo.png" alt="AYSA Gayrimenkul Logo" class="brand-logo">
+          <div class="brand-title">
+            <h1>AYSA <span style="font-size: 0.78rem; font-weight: 500; color: #94a3b8;">GAYRİMENKUL</span></h1>
+            <div class="badge-sub">Ofis Portföy Havuzu</div>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <!-- Notification Bell -->
+          <button class="icon-btn" id="notif-bell-btn" onclick="openNotificationsModal()" title="Bildirimler" style="position: relative;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+            <span class="notif-badge-dot" id="notif-badge-count" style="display: none;">0</span>
+          </button>
+
+          <!-- Logged-in User Display -->
+          <div class="user-badge-pill">
             <div class="user-avatar-circle" id="current-user-avatar">MÖ</div>
-            <span id="current-user-name">MURAT ÖZCAN (ADMİN)</span>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <span id="current-user-name">Yükleniyor...</span>
+          </div>
+
+          <!-- Logout Button -->
+          <button class="logout-btn" onclick="handleLogout()" title="Çıkış Yap">
+            Çıkış
           </button>
         </div>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <!-- Main App Layout -->
-  <div class="app-container">
+    <!-- Main App Layout -->
+    <div class="app-container">
 
-    <!-- Top Navigation Tabs -->
-    <div class="nav-tabs-wrapper">
-      <button class="tab-btn active" id="tab-havuz" onclick="switchTab('havuz')">
-        🏢 Portföy Havuzu
-        <span class="tab-count-badge" id="badge-listings-count">0</span>
-      </button>
-      <button class="tab-btn" id="tab-talepler" onclick="switchTab('talepler')">
-        📋 Müşteri Talepleri
-        <span class="tab-count-badge" id="badge-demands-count">0</span>
-      </button>
-      <button class="tab-btn" id="tab-eslesmeler" onclick="switchTab('eslesmeler')">
-        🎯 Akıllı Eşleşmeler
-        <span class="tab-count-badge" id="badge-matches-count">0</span>
-      </button>
-      <button class="tab-btn" id="tab-murat" onclick="switchTab('murat')">
-        📊 Ofis Özet Bilgi
-      </button>
-    </div>
-
-    <!-- Filter & Search Section (Visible on Havuz tab) -->
-    <div class="filter-container" id="filter-container">
-      <div class="search-input-box">
-        <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input type="text" id="search-input" placeholder="Mahalle (GOP, Köseler, Pamukçu), ada/parsel, danışman ara..." oninput="handleSearch()">
-      </div>
-
-      <!-- Category Filter Chips -->
-      <div class="chip-group">
-        <div class="chip-item active" id="chip-all" data-type="all" onclick="clearAllFilters()">Tümü</div>
-        <div class="chip-item" data-type="konut" onclick="setChipFilter('type', 'konut', this)">🏠 Daire / Konut</div>
-        <div class="chip-item" data-type="arsa" onclick="setChipFilter('type', 'arsa', this)">📐 Arsa</div>
-        <div class="chip-item" data-type="tarla" onclick="setChipFilter('type', 'tarla', this)">🌾 Tarla</div>
-        <div class="chip-item" data-status="satilik" onclick="setChipFilter('status', 'satilik', this)">🏷️ Satılık</div>
-        <div class="chip-item" data-status="kiralik" onclick="setChipFilter('status', 'kiralik', this)">🔑 Kiralık</div>
-        <button class="chip-clear-btn" id="btn-clear-filters" onclick="clearAllFilters()" style="display: none;">✕ Filtreleri Temizle</button>
-      </div>
-    </div>
-
-    <!-- "Yeni Eklenenler" Strip (Stories Style) -->
-    <div id="new-listings-section">
-      <div class="section-header">
-        <div class="section-title">
-          🔥 Yeni Eklenen Balıkesir Portföyleri <span>(Son 48 Saat)</span>
-        </div>
-      </div>
-      <div class="stories-strip" id="stories-strip">
-        <!-- Injected via JS -->
-      </div>
-    </div>
-
-    <!-- TAB 1: İLAN HAVUZU -->
-    <section id="view-havuz">
-      <div class="section-header">
-        <div class="section-title" id="feed-header-title">
-          Altıeylül Güncel Portföy Listesi
-        </div>
-        <div style="font-size: 0.85rem; color: #94a3b8;" id="filtered-stats-label">
-          Yükleniyor...
-        </div>
-      </div>
-
-      <div class="listings-grid" id="listings-grid">
-        <!-- Listing cards injected via JS -->
-      </div>
-    </section>
-
-    <!-- TAB 2: MÜŞTERİ TALEPLERİ -->
-    <section id="view-talepler" style="display: none;">
-      <div class="section-header">
-        <div class="section-title">
-          📋 Müşteri Talepleri <span>(Mustafa Konuk, Ahmet Bey vb.)</span>
-        </div>
-        <button class="btn-primary" style="padding: 6px 14px; font-size: 0.85rem;" onclick="openAddDemandModal()">
-          + Yeni Talep Girişi
+      <!-- Top Navigation Tabs -->
+      <div class="nav-tabs-wrapper">
+        <button class="tab-btn active" id="tab-havuz" onclick="switchTab('havuz')">
+          🏢 Portföy Havuzu
+          <span class="tab-count-badge" id="badge-listings-count">0</span>
+        </button>
+        <button class="tab-btn" id="tab-talepler" onclick="switchTab('talepler')">
+          📋 Müşteri Talepleri
+          <span class="tab-count-badge" id="badge-demands-count">0</span>
+        </button>
+        <button class="tab-btn" id="tab-eslesmeler" onclick="switchTab('eslesmeler')">
+          🎯 Eşleşmeler
+          <span class="tab-count-badge" id="badge-matches-count">0</span>
+        </button>
+        <button class="tab-btn" id="tab-admin" onclick="switchTab('admin')" style="display: none;">
+          ⚙️ Yönetim Paneli
         </button>
       </div>
-      <div class="demands-container" id="demands-container">
-        <!-- Demands injected via JS -->
-      </div>
-    </section>
 
-    <!-- TAB 3: AKILLI EŞLEŞMELER -->
-    <section id="view-eslesmeler" style="display: none;">
-      <div class="section-header">
-        <div class="section-title">
-          🎯 Otomatik Talep & Portföy Eşleşmeleri
+      <!-- Filter & Search Section (Visible on Havuz tab) -->
+      <div class="filter-container" id="filter-container">
+        <div class="search-input-box">
+          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="text" id="search-input" placeholder="Mahalle, başlık, ada/parsel veya danışman ara..." oninput="handleSearchDebounced()">
         </div>
-      </div>
-      <div id="matches-container" style="display: flex; flex-direction: column; gap: 16px;">
-        <!-- Matches injected via JS -->
-      </div>
-    </section>
 
-    <!-- TAB 4: OFİS ÖZET BİLGİ -->
-    <section id="view-murat" style="display: none;">
-      <div class="murat-abi-banner">
-        <div class="banner-left">
-          <h2>Ofis Özet Bilgi & Danışman Yönetimi 📊</h2>
-          <p>Genel portföy durumu, danışman performansları ve ofis işlemlerini buradan yönetebilirsiniz.</p>
+        <!-- Category & Status Chips -->
+        <div class="chip-group">
+          <div class="chip-item active" id="chip-all" onclick="clearAllFilters()">Tümü</div>
+          <div class="chip-item" data-type="Konut" onclick="setChipFilter('type', 'Konut', this)">🏠 Konut</div>
+          <div class="chip-item" data-type="Arsa" onclick="setChipFilter('type', 'Arsa', this)">📐 Arsa</div>
+          <div class="chip-item" data-type="Tarla" onclick="setChipFilter('type', 'Tarla', this)">🌾 Tarla</div>
+          <div class="chip-item" data-type="Ticari" onclick="setChipFilter('type', 'Ticari', this)">🏪 İş Yeri</div>
+          <div class="chip-item" data-status="Satılık" onclick="setChipFilter('status', 'Satılık', this)">🏷️ Satılık</div>
+          <div class="chip-item" data-status="Kiralık" onclick="setChipFilter('status', 'Kiralık', this)">🔑 Kiralık</div>
+          <button class="chip-clear-btn" id="btn-clear-filters" onclick="clearAllFilters()" style="display: none;">✕ Temizle</button>
         </div>
-        <div class="murat-pdf-actions">
-          <button class="btn-pdf-murat" style="background: var(--primary); color: #fff;" onclick="openAddConsultantModal()">
-            ➕ Yeni Danışman Ekle
-          </button>
-          <button class="btn-pdf-murat" onclick="printAllPortfolioPDF()">
-            🖨️ Tüm Portföyü PDF Yazdır (Toplu)
-          </button>
-          <button class="btn-pdf-murat" style="background: #10b981; color: #fff;" onclick="openBroadcastModal()">
-            📢 Ekibe Mobil Bildirim Gönder
-          </button>
+
+        <!-- Quick Consultant & Sort Controls -->
+        <div class="sub-filter-row">
+          <select class="form-select compact-select" id="filter-consultant" onchange="handleConsultantFilterChange()">
+            <option value="all">👤 Tüm Danışmanlar</option>
+          </select>
+          <select class="form-select compact-select" id="filter-sort" onchange="handleSortChange()">
+            <option value="newest">🕒 En Yeni İlanlar</option>
+            <option value="price_asc">💰 Fiyat: Düşükten Yükseğe</option>
+            <option value="price_desc">💰 Fiyat: Yüksekten Düşüğe</option>
+            <option value="m2_desc">📐 Alan: Büyükten Küçüğe</option>
+          </select>
         </div>
       </div>
 
-      <!-- Stats Grid -->
-      <div class="stats-grid" id="stats-grid">
-        <!-- Stats cards injected via JS -->
+      <!-- Recent Listings Strip (Hidden if empty) -->
+      <div id="new-listings-section" style="display: none;">
+        <div class="section-header">
+          <div class="section-title">
+            🔥 Son Eklenen Portföyler
+          </div>
+        </div>
+        <div class="stories-strip" id="stories-strip"></div>
       </div>
 
-      <!-- Danışman İstatistik Tablosu -->
-      <div class="section-header">
-        <div class="section-title">📊 Danışman Bazlı Portföy & Talep Dağılımı</div>
-      </div>
-      <div style="overflow-x: auto;">
-        <table class="consultant-table" id="consultant-stats-table">
-          <thead>
-            <tr>
-              <th>Danışman</th>
-              <th>Rol</th>
-              <th>Aktif İlan</th>
-              <th>Açık Talep</th>
-              <th>Toplam Portföy Değeri</th>
-              <th>İşlem</th>
-            </tr>
-          </thead>
-          <tbody id="consultant-table-body">
-            <!-- Injected via JS -->
-          </tbody>
-        </table>
-      </div>
-    </section>
+      <!-- TAB 1: İLAN HAVUZU -->
+      <section id="view-havuz">
+        <div class="section-header">
+          <div class="section-title" id="feed-header-title">Portföy Listesi</div>
+          <div style="font-size: 0.84rem; color: #94a3b8;" id="filtered-stats-label">Yükleniyor...</div>
+        </div>
+        <div class="listings-grid" id="listings-grid"></div>
+      </section>
 
-  </div><!-- /app-container -->
+      <!-- TAB 2: MÜŞTERİ TALEPLERİ -->
+      <section id="view-talepler" style="display: none;">
+        <div class="section-header">
+          <div class="section-title">📋 Müşteri Talepleri</div>
+          <button class="btn-primary" style="padding: 8px 14px; font-size: 0.85rem;" onclick="openAddDemandModal()">
+            + Yeni Talep Ekle
+          </button>
+        </div>
+        <div class="demands-container" id="demands-container"></div>
+      </section>
 
-  <!-- Floating Action Button (Quick Add) -->
-  <button class="fab-btn" id="fab-action-btn" onclick="handleFabClick()">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-    <span id="fab-label">Yeni İlan</span>
-  </button>
+      <!-- TAB 3: EŞLEŞMELER -->
+      <section id="view-eslesmeler" style="display: none;">
+        <div class="section-header">
+          <div class="section-title">🎯 Talep & İlan Eşleşmeleri</div>
+        </div>
+        <div id="matches-container" style="display: flex; flex-direction: column; gap: 14px;"></div>
+      </section>
 
-  <!-- Mobile Bottom Navigation Bar -->
-  <nav class="bottom-nav">
-    <button class="bottom-nav-item active" id="bnav-havuz" onclick="switchTab('havuz')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-      <span>Havuz</span>
+      <!-- TAB 4: YÖNETİM PANELİ (Sadece Admin / Murat Özcan) -->
+      <section id="view-admin" style="display: none;">
+        <div class="murat-abi-banner">
+          <div class="banner-left">
+            <h2>Yönetim Paneli ⚙️</h2>
+            <p>Danışman kullanıcıları, şifreleri, tüm portföy raporlarını ve yedeklemeleri buradan yönetebilirsiniz.</p>
+          </div>
+          <div class="murat-pdf-actions">
+            <button class="btn-pdf-murat" style="background: #10b981; color: #fff;" onclick="openUserFormModal()">
+              ➕ Yeni Kullanıcı / Danışman Ekle
+            </button>
+            <button class="btn-pdf-murat" onclick="openBroadcastModal()">
+              📢 Ekibe Bildirim Gönder
+            </button>
+            <button class="btn-pdf-murat" onclick="printAllPortfolioPDF()">
+              🖨️ Tüm Portföyü PDF Yazdır
+            </button>
+          </div>
+        </div>
+
+        <!-- Stats Grid -->
+        <div class="stats-grid" id="stats-grid"></div>
+
+        <!-- Danışman / Kullanıcı Yönetimi Tablosu -->
+        <div class="section-header">
+          <div class="section-title">👥 Kullanıcılar & Danışman Performansı</div>
+        </div>
+        <div style="overflow-x: auto; margin-bottom: 24px;">
+          <table class="consultant-table" id="consultant-stats-table">
+            <thead>
+              <tr>
+                <th>Ad Soyad</th>
+                <th>Kullanıcı Adı (ID)</th>
+                <th>Durum</th>
+                <th>İlan</th>
+                <th>Talep</th>
+                <th>Toplam Değer</th>
+                <th>İşlemler</th>
+              </tr>
+            </thead>
+            <tbody id="consultant-table-body"></tbody>
+          </table>
+        </div>
+
+        <!-- Yedekleme & Veri Güvenliği Kartı -->
+        <div class="backup-panel-card">
+          <div class="backup-panel-header">
+            <div>
+              <h3>💾 Veri Yedekleme & Güvenlik</h3>
+              <p id="backup-status-text" style="font-size: 0.85rem; color: #94a3b8; margin-top: 4px;">Yedekleme durumu kontrol ediliyor...</p>
+            </div>
+            <div class="backup-actions">
+              <button class="btn-primary" style="padding: 9px 14px; font-size: 0.85rem;" onclick="downloadFullBackup()">
+                ⬇️ Tam Yedek İndir (.json)
+              </button>
+              <button class="btn-secondary-outline" onclick="triggerManualBackupNow()">
+                🔄 Şimdi Yedek Al
+              </button>
+              <button class="btn-secondary-outline" onclick="document.getElementById('backup-restore-file').click()">
+                ⬆️ Yedek Yükle
+              </button>
+              <input type="file" id="backup-restore-file" accept=".json,application/json" style="display: none;" onchange="handleBackupRestoreFile(event)">
+            </div>
+          </div>
+          <div id="backup-warning-box" class="backup-warning-box" style="display: none;"></div>
+        </div>
+      </section>
+
+    </div><!-- /app-container -->
+
+    <!-- Floating Action Button -->
+    <button class="fab-btn" id="fab-action-btn" onclick="handleFabClick()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      <span id="fab-label">Yeni İlan</span>
     </button>
-    <button class="bottom-nav-item" id="bnav-talepler" onclick="switchTab('talepler')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-      <span>Talepler</span>
-    </button>
-    <button class="bottom-nav-item" id="bnav-eslesmeler" onclick="switchTab('eslesmeler')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="m10 15 5-3-5-3v6z"></path></svg>
-      <span>Eşleşme</span>
-    </button>
-    <button class="bottom-nav-item" id="bnav-murat" onclick="switchTab('murat')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg>
-      <span>Özet Bilgi</span>
-    </button>
-  </nav>
+
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav class="bottom-nav">
+      <button class="bottom-nav-item active" id="bnav-havuz" onclick="switchTab('havuz')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+        <span>Havuz</span>
+      </button>
+      <button class="bottom-nav-item" id="bnav-talepler" onclick="switchTab('talepler')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+        <span>Talepler</span>
+      </button>
+      <button class="bottom-nav-item" id="bnav-eslesmeler" onclick="switchTab('eslesmeler')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="m10 15 5-3-5-3v6z"></path></svg>
+        <span>Eşleşme</span>
+      </button>
+      <button class="bottom-nav-item" id="bnav-admin" onclick="switchTab('admin')" style="display: none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        <span>Yönetim</span>
+      </button>
+    </nav>
+
+  </div><!-- /main-app-shell -->
 
   <!-- ================= MODALS ================= -->
 
-  <!-- MODAL: YÖNETİM GİRİŞİ -->
-  <div class="modal-overlay" id="modal-admin-login">
-    <div class="modal-box" style="max-width: 420px;">
+  <!-- MODAL: KULLANICI EKLE / DÜZENLE (Admin Only) -->
+  <div class="modal-overlay" id="modal-user-form">
+    <div class="modal-box" style="max-width: 460px;">
       <div class="modal-header">
-        <h3>🔐 Yönetim Giriş</h3>
-        <button class="close-btn" onclick="closeModal('modal-admin-login')">&times;</button>
+        <h3 id="user-form-modal-title">➕ Yeni Kullanıcı Ekle</h3>
+        <button class="close-btn" onclick="closeModal('modal-user-form')">&times;</button>
       </div>
       <div class="modal-body">
-        <p style="font-size: 0.88rem; color: #94a3b8;">
-          Yönetici yetkileri, ilan kaldırma ve danışman ekleme için giriş yapınız:
-        </p>
-        <form onsubmit="handleAdminLogin(event)">
-          <div class="form-group" style="margin-bottom: 12px;">
-            <label>Kullanıcı Adı</label>
-            <input type="text" class="form-input" id="admin-user-input" value="" placeholder="Kullanıcı Adı" required autocomplete="off">
-          </div>
-          <div class="form-group" style="margin-bottom: 16px;">
-            <label>Şifre</label>
-            <input type="password" class="form-input" id="admin-pass-input" value="" placeholder="Şifre" required autocomplete="off">
-          </div>
-          <button type="submit" class="btn-primary" style="width: 100%;">
-            Giriş Yap
-          </button>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: YENİ DANIŞMAN EKLE -->
-  <div class="modal-overlay" id="modal-add-consultant">
-    <div class="modal-box" style="max-width: 440px;">
-      <div class="modal-header">
-        <h3>➕ Yeni Danışman Ekle</h3>
-        <button class="close-btn" onclick="closeModal('modal-add-consultant')">&times;</button>
-      </div>
-      <div class="modal-body">
-        <form onsubmit="handleAddConsultant(event)">
-          <div class="form-group" style="margin-bottom: 12px;">
+        <form onsubmit="handleUserFormSubmit(event)">
+          <input type="hidden" id="uf-id">
+          <div class="form-group">
             <label>Ad Soyad *</label>
-            <input type="text" class="form-input" id="new-consultant-name" placeholder="Örn: Mehmet Yıldırım" required>
+            <input type="text" class="form-input" id="uf-name" placeholder="Örn: Yiğit Yüksel" required>
           </div>
-          <div class="form-group" style="margin-bottom: 12px;">
-            <label>Ünvan / Görev</label>
-            <input type="text" class="form-input" id="new-consultant-role" value="Gayrimenkul Danışmanı" placeholder="Örn: Arsa Uzmanı">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Kullanıcı Adı (Giriş ID) *</label>
+              <input type="text" class="form-input" id="uf-username" placeholder="Örn: yigityuksel" required autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label id="uf-password-label">Şifre *</label>
+              <div class="password-input-wrap">
+                <input type="password" class="form-input" id="uf-password" placeholder="En az 3 karakter" autocomplete="new-password">
+                <button type="button" class="toggle-pass-btn" onclick="togglePasswordVisibility('uf-password', this)">👁️</button>
+              </div>
+            </div>
           </div>
-          <div class="form-group" style="margin-bottom: 16px;">
-            <label>Telefon Numarası</label>
-            <input type="tel" class="form-input" id="new-consultant-phone" placeholder="Örn: 0532 000 00 00">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Telefon Numarası</label>
+              <input type="tel" class="form-input" id="uf-phone" placeholder="Örn: 0532 000 00 00">
+            </div>
+            <div class="form-group">
+              <label>Görev / Ünvan</label>
+              <input type="text" class="form-input" id="uf-role" value="Gayrimenkul Danışmanı">
+            </div>
           </div>
-          <button type="submit" class="btn-primary" style="width: 100%;">Danışmanı Kaydet</button>
+          <div class="form-row" id="uf-flags-row">
+            <label class="checkbox-card">
+              <input type="checkbox" id="uf-active" checked>
+              <span>Hesap Aktif (Giriş Yapabilir)</span>
+            </label>
+            <label class="checkbox-card">
+              <input type="checkbox" id="uf-is-admin">
+              <span>Yönetici (Admin) Yetkisi</span>
+            </label>
+          </div>
+          <button type="submit" id="uf-submit-btn" class="btn-primary" style="width: 100%; margin-top: 6px;">Kaydet</button>
         </form>
       </div>
     </div>
@@ -293,51 +355,48 @@
 
   <!-- MODAL: MÜŞTERİ SUNUM QR KODU -->
   <div class="modal-overlay" id="modal-listing-qr">
-    <div class="modal-box" style="max-width: 440px; text-align: center;">
+    <div class="modal-box" style="max-width: 420px; text-align: center;">
       <div class="modal-header">
         <h3 id="listing-qr-modal-title">📲 Müşteri Sunum QR Kodu</h3>
         <button class="close-btn" onclick="closeModal('modal-listing-qr')">&times;</button>
       </div>
       <div class="modal-body">
-        <p style="font-size: 0.88rem; color: #94a3b8; margin-bottom: 16px;">
-          Müşteriniz bu QR kodu telefon kamerasından okutarak portföy detaylarını kendi telefonunda doğrudan inceleyebilir.
+        <p style="font-size: 0.88rem; color: #94a3b8;">
+          Müşteriniz telefon kamerasıyla okutarak bu ilanın detaylarını kendi telefonunda görebilir.
         </p>
-        <div style="background: #ffffff; padding: 16px; border-radius: 16px; display: inline-block; box-shadow: 0 10px 30px rgba(0,0,0,0.5); margin-bottom: 14px;">
-          <img id="listing-qr-image" src="" alt="Müşteri QR Kodu" style="width: 230px; height: 230px; display: block; margin: 0 auto;">
+        <div style="background: #ffffff; padding: 14px; border-radius: 16px; display: inline-block; margin: 4px auto;">
+          <img id="listing-qr-image" src="" alt="Müşteri QR Kodu" style="width: 220px; height: 220px; display: block;">
         </div>
-        <div style="font-size: 0.82rem; color: #10b981; font-weight: 600; margin-bottom: 16px;">
-          🔒 Gizli iç notlar ve mal sahibi bilgisi müşteriye kapalıdır.
+        <div style="font-size: 0.82rem; color: #10b981; font-weight: 600;">
+          🔒 Ofis içi gizli notlar müşteriye gösterilmez.
         </div>
         <div style="display: flex; gap: 8px; justify-content: center;">
-          <button class="btn-primary" id="btn-qr-copy-link" onclick="copyClientLinkFromQR()">🔗 Müşteri Linkini Kopyala</button>
-          <button class="btn-primary" id="btn-qr-whatsapp" style="background: #10b981;" onclick="shareWhatsAppFromQR()">💬 WhatsApp</button>
+          <button class="btn-primary" style="flex: 1;" onclick="copyClientLinkFromQR()">🔗 Linki Kopyala</button>
+          <button class="btn-primary" style="flex: 1; background: #10b981;" onclick="shareWhatsAppFromQR()">💬 WhatsApp</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: EKİBE MOBİL BİLDİRİM GÖNDERME -->
+  <!-- MODAL: EKİBE BİLDİRİM GÖNDERME -->
   <div class="modal-overlay" id="modal-broadcast-notif">
-    <div class="modal-box" style="max-width: 500px;">
+    <div class="modal-box" style="max-width: 480px;">
       <div class="modal-header">
-        <h3>📢 Ekibe Mobil Bildirim Gönder (Murat Özcan)</h3>
+        <h3>📢 Ekibe Bildirim Gönder</h3>
         <button class="close-btn" onclick="closeModal('modal-broadcast-notif')">&times;</button>
       </div>
       <div class="modal-body">
-        <p style="font-size: 0.85rem; color: #94a3b8;">
-          Bu mesaj anında tüm danışmanların ekranında sesli ve görsel bildirim olarak belirecektir.
-        </p>
         <form onsubmit="handleSendBroadcast(event)">
-          <div class="form-group" style="margin-bottom: 12px;">
-            <label>Bildirim Başlığı *</label>
-            <input type="text" class="form-input" id="broadcast-title" placeholder="Örn: Acil Arsa Talebi Geldi / Ofis Toplantısı" required>
+          <div class="form-group">
+            <label>Başlık *</label>
+            <input type="text" class="form-input" id="broadcast-title" placeholder="Örn: Acil Arsa Talebi / Ofis Toplantısı" required>
           </div>
-          <div class="form-group" style="margin-bottom: 16px;">
-            <label>Bildirim Mesajı *</label>
-            <textarea class="form-textarea" id="broadcast-msg" rows="3" placeholder="Örn: Köseler mahallesindeki arsa için müşteri aradı, saat 15:00'te bilgi verin..." required></textarea>
+          <div class="form-group">
+            <label>Mesaj *</label>
+            <textarea class="form-textarea" id="broadcast-msg" rows="3" placeholder="Ekibe iletmek istediğiniz mesajı yazın..." required></textarea>
           </div>
           <button type="submit" class="btn-primary" style="width: 100%; background: #10b981;">
-            🚀 Tüm Ekibe Bildirimi Ulaştır
+            🚀 Tüm Ekibe Gönder
           </button>
         </form>
       </div>
@@ -346,39 +405,39 @@
 
   <!-- MODAL: BİLDİRİMLER LİSTESİ -->
   <div class="modal-overlay" id="modal-notifications-list">
-    <div class="modal-box" style="max-width: 450px;">
+    <div class="modal-box" style="max-width: 460px;">
       <div class="modal-header">
         <h3>🔔 Ofis İçi Bildirimler</h3>
         <button class="close-btn" onclick="closeModal('modal-notifications-list')">&times;</button>
       </div>
-      <div class="modal-body" id="notifications-body" style="gap: 10px;">
-        <!-- Injected via JS -->
-      </div>
+      <div class="modal-body" id="notifications-body" style="gap: 10px;"></div>
     </div>
   </div>
 
-  <!-- MODAL: YENİ İLAN EKLE -->
-  <div class="modal-overlay" id="modal-add-listing">
+  <!-- MODAL: YENİ İLAN EKLE / DÜZENLE -->
+  <div class="modal-overlay" id="modal-listing-form">
     <div class="modal-box">
       <div class="modal-header">
-        <h3>🏢 Yeni Portföy Ekle (Havuz)</h3>
-        <button class="close-btn" onclick="closeModal('modal-add-listing')">&times;</button>
+        <h3 id="listing-form-title">🏢 Yeni İlan Ekle</h3>
+        <button class="close-btn" onclick="closeModal('modal-listing-form')">&times;</button>
       </div>
       <div class="modal-body">
-        <form id="form-new-listing" onsubmit="submitNewListing(event)">
+        <form id="form-listing" onsubmit="submitListingForm(event)">
+          <input type="hidden" id="lf-id">
+
           <div class="form-row">
             <div class="form-group">
               <label>Kategori *</label>
-              <select class="form-select" id="new-type" required onchange="handleTypeChange()">
+              <select class="form-select" id="lf-type" required onchange="handleListingTypeChange()">
                 <option value="Konut">Konut (Daire / Villa)</option>
                 <option value="Arsa">Arsa</option>
                 <option value="Tarla">Tarla</option>
-                <option value="Ticari">Ticari / İş Yeri</option>
+                <option value="Ticari">İş Yeri / Dükkan</option>
               </select>
             </div>
             <div class="form-group">
               <label>Durum *</label>
-              <select class="form-select" id="new-status" required>
+              <select class="form-select" id="lf-status" required>
                 <option value="Satılık">Satılık</option>
                 <option value="Kiralık">Kiralık</option>
               </select>
@@ -387,301 +446,149 @@
 
           <div class="form-group">
             <label>İlan Başlığı *</label>
-            <input type="text" class="form-input" id="new-title" placeholder="Örn: Pamukçu Mh. Kanal Yanı Kadastro Yollu Tarla" required>
+            <input type="text" class="form-input" id="lf-title" placeholder="Örn: GOP Mahallesinde 2+1 Masrafsız Daire" required>
           </div>
 
           <div class="form-row">
             <div class="form-group">
               <label>Fiyat (TL) *</label>
-              <input type="number" class="form-input" id="new-price" placeholder="Örn: 850000" required>
+              <input type="number" class="form-input" id="lf-price" placeholder="Örn: 3500000" min="0" required>
             </div>
             <div class="form-group">
-              <label>Net / Brüt m² *</label>
-              <input type="number" class="form-input" id="new-m2" placeholder="Örn: 545" required>
+              <label>Alan (m²) *</label>
+              <input type="number" class="form-input" id="lf-m2" placeholder="Örn: 110" min="1" required>
             </div>
           </div>
 
-          <div class="form-row" id="row-rooms-floor">
+          <div class="form-row" id="lf-rooms-floor-row">
             <div class="form-group">
               <label>Oda Sayısı</label>
-              <select class="form-select" id="new-rooms">
-                <option value="-">-</option>
+              <select class="form-select" id="lf-rooms">
+                <option value="-">Belirtilmedi</option>
+                <option value="1+0">1+0</option>
                 <option value="1+1">1+1</option>
                 <option value="2+1" selected>2+1</option>
                 <option value="3+1">3+1</option>
                 <option value="4+1">4+1</option>
+                <option value="5+1 ve üzeri">5+1 ve üzeri</option>
               </select>
             </div>
             <div class="form-group">
               <label>Bulunduğu Kat</label>
-              <input type="text" class="form-input" id="new-floor" placeholder="Örn: 2. Kat / Müstakil">
+              <input type="text" class="form-input" id="lf-floor" placeholder="Örn: 2. Kat / Müstakil">
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label>İlçe</label>
-              <input type="text" class="form-input" id="new-district" value="Altıeylül" required>
+              <label>İlçe *</label>
+              <input type="text" class="form-input" id="lf-district" value="Altıeylül" required>
             </div>
             <div class="form-group">
               <label>Mahalle *</label>
-              <input type="text" class="form-input" id="new-neighborhood" placeholder="Örn: GOP Mh., Köseler Mh., Pamukçu" required>
+              <input type="text" class="form-input" id="lf-neighborhood" placeholder="Örn: GOP Mh., Köseler Mh." required>
             </div>
           </div>
 
-          <!-- Parsel & Ada Highlight Bölümü -->
           <div class="parsel-box-highlight">
             <div style="display: flex; justify-content: space-between; align-items: center;">
-              <strong style="color: var(--primary-light); font-size: 0.85rem;">📐 Tapu & Parsel Bilgileri</strong>
-              <span style="font-size: 0.75rem; color: #94a3b8;">TKGM Entegre</span>
+              <strong style="color: var(--primary-light); font-size: 0.85rem;">📐 Tapu Bilgileri (İsteğe Bağlı)</strong>
+              <a href="https://parselsorgu.tkgm.gov.tr/" target="_blank" style="font-size: 0.78rem; color: var(--primary-light); text-decoration: none;">🔍 TKGM Parsel Sorgu →</a>
             </div>
             <div class="form-row">
               <div class="form-group">
                 <label>Ada No</label>
-                <input type="text" class="form-input" id="new-ada" placeholder="Örn: 244">
+                <input type="text" class="form-input" id="lf-ada" placeholder="Örn: 244">
               </div>
               <div class="form-group">
                 <label>Parsel No</label>
-                <input type="text" class="form-input" id="new-parsel" placeholder="Örn: 18">
+                <input type="text" class="form-input" id="lf-parsel" placeholder="Örn: 18">
               </div>
             </div>
-            <a href="https://parselsorgu.tkgm.gov.tr/" target="_blank" class="parsel-btn-tkgm" id="btn-tkgm-preview">
-              🔍 TKGM Parsel Sorgu Sayfasını Aç
-            </a>
           </div>
 
-          <!-- Danışman Seçimi -->
-          <div class="form-group">
-            <label>Portföy Sorumlusu Danışman *</label>
-            <select class="form-select" id="new-consultant" required>
-              <!-- Populated by JS -->
-            </select>
+          <div class="form-group" id="lf-consultant-group">
+            <label>Portföy Sorumlusu Danışman</label>
+            <select class="form-select" id="lf-consultant"></select>
           </div>
 
-          <!-- Gelişmiş Fotoğraf Yükleme Bölümü -->
+          <!-- Fotoğraf Yükleme -->
           <div class="photo-upload-section">
             <div class="photo-upload-header">
-              <label>📸 Portföy Fotoğrafları</label>
-              <span class="photo-count-pill" id="new-photo-count-pill">0 Fotoğraf Eklendi</span>
+              <label>📸 Fotoğraflar</label>
+              <span class="photo-count-pill" id="lf-photo-count-pill">0 Fotoğraf</span>
             </div>
-            
-            <div class="photo-dropzone" onclick="document.getElementById('new-photos-input').click()">
-              <input type="file" id="new-photos-input" accept="image/*" multiple onchange="handlePhotoSelect(event, 'new')" style="display: none;">
+
+            <div class="photo-dropzone" onclick="document.getElementById('lf-photos-input').click()">
+              <input type="file" id="lf-photos-input" accept="image/*" multiple onchange="handleListingPhotoSelect(event)" style="display: none;">
               <div class="dropzone-icon">📷</div>
               <div class="dropzone-text">
-                <strong>Fotoğraf Seç veya Kamerayı Aç</strong>
-                <span>Galeriden / kameradan dilediğiniz fotoğrafları ekleyin</span>
+                <strong>Fotoğraf Seç veya Çek</strong>
+                <span>Telefon galerinizden veya kameradan birden fazla fotoğraf seçebilirsiniz</span>
               </div>
             </div>
 
-            <!-- Alternatif: URL ile Fotoğraf Ekleme -->
-            <div class="photo-url-bar">
-              <input type="url" id="new-photo-url-input" class="form-input" placeholder="Veya internetten fotoğraf linki yapıştırın (https://...)">
-              <button type="button" class="btn-secondary" onclick="addPhotoByUrl('new')">+ Link Ekle</button>
-            </div>
-
-            <!-- Fotoğraf Önizleme Şeridi -->
-            <div id="new-upload-preview-strip" class="photo-preview-grid"></div>
+            <div id="lf-upload-preview-strip" class="photo-preview-grid"></div>
           </div>
 
-          <!-- Ofis İçi Özel Notlar -->
-          <div class="form-group" style="margin-top: 14px;">
-            <label style="color: var(--accent-gold);">🔒 Ofis İçi Gizli Notlar (Ekip Görür, Müşteri Görmez)</label>
-            <textarea class="form-textarea" id="new-internal-notes" rows="2" placeholder="Örn: Taban fiyatı, anahtar ofiste soldaki çekmecede vb."></textarea>
+          <div class="form-group">
+            <label style="color: var(--accent-gold);">🔒 Ofis İçi Gizli Notlar (Müşteri Görmez)</label>
+            <textarea class="form-textarea" id="lf-internal-notes" rows="2" placeholder="Örn: Mal sahibi taban fiyatı, anahtar bilgisi vb."></textarea>
           </div>
 
-          <button type="submit" id="btn-submit-listing" class="btn-primary" style="width: 100%; margin-top: 10px;">
-            Havuz'a Portföyü Kaydet
+          <button type="submit" id="btn-submit-listing" class="btn-primary" style="width: 100%; margin-top: 6px;">
+            İlanı Kaydet
           </button>
         </form>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: PORTFÖY DÜZENLE (GÜNCELLE) -->
-  <div class="modal-overlay" id="modal-edit-listing">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h3>✏️ Portföyü Düzenle</h3>
-        <button class="close-btn" onclick="closeModal('modal-edit-listing')">&times;</button>
-      </div>
-      <div class="modal-body">
-        <form id="form-edit-listing" onsubmit="submitEditListing(event)">
-          <input type="hidden" id="edit-listing-id">
-
-          <div class="form-row">
-            <div class="form-group">
-              <label>Kategori *</label>
-              <select class="form-select" id="edit-type" required onchange="handleEditTypeChange()">
-                <option value="Konut">Konut (Daire / Villa)</option>
-                <option value="Arsa">Arsa</option>
-                <option value="Tarla">Tarla</option>
-                <option value="Ticari">Ticari / İş Yeri</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Durum *</label>
-              <select class="form-select" id="edit-status" required>
-                <option value="Satılık">Satılık</option>
-                <option value="Kiralık">Kiralık</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label>İlan Başlığı *</label>
-            <input type="text" class="form-input" id="edit-title" required>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label>Fiyat (TL) *</label>
-              <input type="number" class="form-input" id="edit-price" required>
-            </div>
-            <div class="form-group">
-              <label>Net / Brüt m² *</label>
-              <input type="number" class="form-input" id="edit-m2" required>
-            </div>
-          </div>
-
-          <div class="form-row" id="row-edit-rooms-floor">
-            <div class="form-group">
-              <label>Oda Sayısı</label>
-              <select class="form-select" id="edit-rooms">
-                <option value="-">-</option>
-                <option value="1+1">1+1</option>
-                <option value="2+1">2+1</option>
-                <option value="3+1">3+1</option>
-                <option value="4+1">4+1</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Bulunduğu Kat</label>
-              <input type="text" class="form-input" id="edit-floor">
-            </div>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label>İlçe</label>
-              <input type="text" class="form-input" id="edit-district" required>
-            </div>
-            <div class="form-group">
-              <label>Mahalle *</label>
-              <input type="text" class="form-input" id="edit-neighborhood" required>
-            </div>
-          </div>
-
-          <!-- Tapu & Parsel Bilgileri -->
-          <div class="parsel-box-highlight">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <strong style="color: var(--primary-light); font-size: 0.85rem;">📐 Tapu & Parsel Bilgileri</strong>
-              <span style="font-size: 0.75rem; color: #94a3b8;">TKGM Entegre</span>
-            </div>
-            <div class="form-row">
-              <div class="form-group">
-                <label>Ada No</label>
-                <input type="text" class="form-input" id="edit-ada" placeholder="Örn: 244">
-              </div>
-              <div class="form-group">
-                <label>Parsel No</label>
-                <input type="text" class="form-input" id="edit-parsel" placeholder="Örn: 18">
-              </div>
-            </div>
-          </div>
-
-          <!-- Danışman Seçimi -->
-          <div class="form-group">
-            <label>Portföy Sorumlusu Danışman *</label>
-            <select class="form-select" id="edit-consultant" required>
-              <!-- Populated by JS -->
-            </select>
-          </div>
-
-          <!-- Düzenleme: Fotoğraf Bölümü -->
-          <div class="photo-upload-section">
-            <div class="photo-upload-header">
-              <label>📸 Fotoğraf Yönetimi</label>
-              <span class="photo-count-pill" id="edit-photo-count-pill">0 Fotoğraf</span>
-            </div>
-
-            <div class="photo-dropzone" onclick="document.getElementById('edit-photos-input').click()">
-              <input type="file" id="edit-photos-input" accept="image/*" multiple onchange="handlePhotoSelect(event, 'edit')" style="display: none;">
-              <div class="dropzone-icon">📷</div>
-              <div class="dropzone-text">
-                <strong>Yeni Fotoğraf Ekle</strong>
-                <span>Mevcut fotoğrafları silebilir veya yenilerini yükleyebilirsiniz</span>
-              </div>
-            </div>
-
-            <div class="photo-url-bar">
-              <input type="url" id="edit-photo-url-input" class="form-input" placeholder="Veya fotoğraf linki yapıştırın (https://...)">
-              <button type="button" class="btn-secondary" onclick="addPhotoByUrl('edit')">+ Link Ekle</button>
-            </div>
-
-            <!-- Düzenleme Fotoğraf Önizleme -->
-            <div id="edit-upload-preview-strip" class="photo-preview-grid"></div>
-          </div>
-
-          <!-- Ofis İçi Özel Notlar -->
-          <div class="form-group" style="margin-top: 14px;">
-            <label style="color: var(--accent-gold);">🔒 Ofis İçi Gizli Notlar (Ekip Görür, Müşteri Görmez)</label>
-            <textarea class="form-textarea" id="edit-internal-notes" rows="2"></textarea>
-          </div>
-
-          <button type="submit" id="btn-submit-edit" class="btn-primary" style="width: 100%; margin-top: 10px;">
-            💾 Değişiklikleri Kaydet
-          </button>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: İLAN DETAYI & MURAT ÖZCAN PDF YAZDIR -->
+  <!-- MODAL: İLAN DETAYI -->
   <div class="modal-overlay" id="modal-listing-detail">
     <div class="modal-box" style="max-width: 650px;">
       <div class="modal-header">
-        <h3 id="detail-modal-title">Portföy Detayı</h3>
+        <h3 id="detail-modal-title">İlan Detayı</h3>
         <button class="close-btn" onclick="closeModal('modal-listing-detail')">&times;</button>
       </div>
-      <div class="modal-body" id="detail-modal-content">
-        <!-- Injected via JS -->
-      </div>
+      <div class="modal-body" id="detail-modal-content"></div>
     </div>
   </div>
 
-  <!-- MODAL: YENİ TALEP GİRİŞİ -->
-  <div class="modal-overlay" id="modal-add-demand">
+  <!-- MODAL: TALEP EKLE / DÜZENLE -->
+  <div class="modal-overlay" id="modal-demand-form">
     <div class="modal-box">
       <div class="modal-header">
-        <h3>📋 Yeni Müşteri Talebi Girişi</h3>
-        <button class="close-btn" onclick="closeModal('modal-add-demand')">&times;</button>
+        <h3 id="demand-form-title">📋 Yeni Müşteri Talebi</h3>
+        <button class="close-btn" onclick="closeModal('modal-demand-form')">&times;</button>
       </div>
       <div class="modal-body">
-        <form id="form-new-demand" onsubmit="submitNewDemand(event)">
+        <form id="form-demand" onsubmit="submitDemandForm(event)">
+          <input type="hidden" id="df-id">
+
           <div class="form-row">
             <div class="form-group">
               <label>Müşteri Adı Soyadı *</label>
-              <input type="text" class="form-input" id="demand-client" placeholder="Örn: Mustafa Konuk / Ahmet Bey" required>
+              <input type="text" class="form-input" id="df-client" placeholder="Örn: Ahmet Yılmaz" required>
             </div>
             <div class="form-group">
               <label>Telefon</label>
-              <input type="text" class="form-input" id="demand-phone" placeholder="Örn: 0541 217 77 19">
+              <input type="tel" class="form-input" id="df-phone" placeholder="Örn: 0532 000 00 00">
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
               <label>Aranan Tür</label>
-              <select class="form-select" id="demand-type">
+              <select class="form-select" id="df-type">
                 <option value="Arsa" selected>Arsa / Tarla</option>
                 <option value="Konut">Konut (Daire / Villa)</option>
-                <option value="Ticari">Ticari / Dükkan</option>
+                <option value="Ticari">İş Yeri / Dükkan</option>
               </select>
             </div>
             <div class="form-group">
               <label>Durum</label>
-              <select class="form-select" id="demand-status">
+              <select class="form-select" id="df-status">
                 <option value="Satılık">Satılık</option>
                 <option value="Kiralık">Kiralık</option>
               </select>
@@ -691,15 +598,16 @@
           <div class="form-row">
             <div class="form-group">
               <label>Hedef Bölge</label>
-              <input type="text" class="form-input" id="demand-district" value="Altıeylül" required>
+              <input type="text" class="form-input" id="df-district" value="Altıeylül" required>
             </div>
             <div class="form-group">
               <label>Oda Tercihi</label>
-              <select class="form-select" id="demand-rooms">
-                <option value="-">Fark Etmez / Arsa</option>
+              <select class="form-select" id="df-rooms">
+                <option value="-">Fark Etmez</option>
                 <option value="1+1">1+1</option>
                 <option value="2+1">2+1</option>
                 <option value="3+1">3+1</option>
+                <option value="4+1">4+1</option>
               </select>
             </div>
           </div>
@@ -707,81 +615,35 @@
           <div class="form-row">
             <div class="form-group">
               <label>Min Bütçe (TL)</label>
-              <input type="number" class="form-input" id="demand-bmin" placeholder="Örn: 2000000">
+              <input type="number" class="form-input" id="df-bmin" placeholder="Örn: 2000000" min="0">
             </div>
             <div class="form-group">
               <label>Maks Bütçe (TL)</label>
-              <input type="number" class="form-input" id="demand-bmax" placeholder="Örn: 4000000">
+              <input type="number" class="form-input" id="df-bmax" placeholder="Örn: 5000000" min="0">
             </div>
           </div>
 
-          <div class="form-group">
-            <label>Takip Eden Danışman *</label>
-            <select class="form-select" id="demand-consultant" required>
-              <!-- Populated by JS -->
-            </select>
+          <div class="form-group" id="df-consultant-group">
+            <label>Takip Eden Danışman</label>
+            <select class="form-select" id="df-consultant"></select>
           </div>
 
           <div class="form-group">
-            <label>Müşteri Özel Kriterleri / Notlar</label>
-            <textarea class="form-textarea" id="demand-notes" rows="2" placeholder="Örn: Daire yapmaya arsa arıyor. İmam Hatip civarı, Bandırmalı al-satçı vb."></textarea>
+            <label>Müşteri Notları</label>
+            <textarea class="form-textarea" id="df-notes" rows="2" placeholder="Örn: İmam Hatip civarı veya yatırımlık arsa istiyor..."></textarea>
           </div>
 
-          <button type="submit" class="btn-primary" style="width: 100%;">
-            Talebi Kaydet ve Havuzla Eşleştir
+          <button type="submit" id="btn-submit-demand" class="btn-primary" style="width: 100%;">
+            Talebi Kaydet
           </button>
         </form>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: KULLANICI / DANIŞMAN DEĞİŞTİR -->
-  <div class="modal-overlay" id="modal-user-picker">
-    <div class="modal-box" style="max-width: 400px;">
-      <div class="modal-header">
-        <h3>👤 Danışman / Kullanıcı Seçimi</h3>
-        <button class="close-btn" onclick="closeModal('modal-user-picker')">&times;</button>
-      </div>
-      <div class="modal-body" id="user-picker-list" style="gap: 10px;">
-        <!-- Injected via JS -->
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: QR KOD & MOBİL BAĞLANTI REHBERİ -->
-  <div class="modal-overlay" id="modal-qr-connect">
-    <div class="modal-box" style="text-align: center;">
-      <div class="modal-header">
-        <h3>📱 Mobil Erişim & APK Çözümleri</h3>
-        <button class="close-btn" onclick="closeModal('modal-qr-connect')">&times;</button>
-      </div>
-      <div class="modal-body" style="align-items: center;">
-        <p style="font-size: 0.88rem; color: #94a3b8;">
-          Telefonunuzun kamerasını aşağıdaki QR koda tutarak hemen açın:
-        </p>
-        <div style="background: #fff; padding: 12px; border-radius: 12px; display: inline-block; margin: 10px 0;">
-          <img id="qr-code-img" src="" alt="Bağlantı QR Kodu" style="width: 200px; height: 200px; display: block;">
-        </div>
-        <div style="background: rgba(27, 117, 187, 0.15); border: 1px solid var(--primary); padding: 10px 16px; border-radius: 8px; width: 100%;">
-          <span style="font-size: 0.75rem; color: var(--primary-light); text-transform: uppercase; font-weight: 700;">Wi-Fi Ağ Adresi</span>
-          <div id="qr-network-url" style="font-size: 1.1rem; font-weight: 700; color: #fff; margin-top: 2px;">http://192.168.1.103:3000</div>
-        </div>
-
-        <div style="text-align: left; font-size: 0.82rem; color: #94a3b8; background: #1a1e24; padding: 14px; border-radius: 8px; width: 100%; margin-top: 10px;">
-          <strong style="color: #fff;">💡 Telefonunuza 1 Tıkla Yükleyin (PWA / APK):</strong>
-          <ul style="margin-left: 20px; margin-top: 6px; display: flex; flex-direction: column; gap: 6px;">
-            <li><strong>Android (Chrome):</strong> Adrese girdikten sonra çıkan <em>"Uygulamayı Yükle"</em> butonuna dokunun; ana ekrana AYSA logosuyla gerçek bir uygulama gibi kurulur.</li>
-            <li><strong>iPhone (Safari):</strong> Paylaş (Share) butonuna basıp <em>"Ana Ekrana Ekle"</em> deyin.</li>
-            <li><strong>Her Yerden (4.5G) Giriş:</strong> Ücretsiz 1-tık bulut yayını (Render/Vercel) ile her an her yerden giriş seçeneği aktiftir.</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- PRINT CONTAINER (Hidden on screen, formatted for printing & PDF saving) -->
+  <!-- PRINT CONTAINER -->
   <div id="print-container"></div>
 
-  <script src="/app.js?v=2.2"></script>
+  <script src="/app.js?v=3.0"></script>
 </body>
 </html>

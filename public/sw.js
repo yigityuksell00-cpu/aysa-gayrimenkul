@@ -1,41 +1,32 @@
 // AYSA Gayrimenkul Service Worker
-const CACHE_NAME = 'aysa-cache-v3';
+const CACHE_NAME = 'aysa-cache-v4';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
-  '/style.css',
-  '/app.js',
+  '/style.css?v=3.0',
+  '/app.js?v=3.0',
   '/manifest.json',
   '/aysa_logo.png'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => {
-      return cache.addAll(ASSETS_TO_CACHE);
-    })
+    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS_TO_CACHE))
   );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys => {
-      return Promise.all(
-        keys.map(key => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    })
+    caches.keys().then(keys =>
+      Promise.all(keys.map(key => (key !== CACHE_NAME ? caches.delete(key) : null)))
+    )
   );
   self.clients.claim();
 });
 
 self.addEventListener('fetch', event => {
-  // Network first, fallback to cache
-  if (event.request.url.includes('/api/')) {
+  if (event.request.url.includes('/api/') || event.request.method !== 'GET') {
     event.respondWith(fetch(event.request));
   } else {
     event.respondWith(
