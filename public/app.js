@@ -1132,9 +1132,14 @@ async function loadBackupStatus() {
       statusEl.innerText = `Son Otomatik Yedek: ${lastTxt} • Kayıtlı Anlık Yedek: ${state.backupStatus.backupFiles.length} adet`;
     }
     if (warnEl) {
-      if (state.backupStatus.isRender && !state.backupStatus.hasPersistentDisk) {
+      if (state.backupStatus.hasPostgres) {
         warnEl.style.display = 'block';
-        warnEl.innerHTML = '⚠️ <strong>Önemli Bulut Uyarısı:</strong> Sistem şu anda Render ücretsiz planında (geçici disk) çalışıyor. Sunucu yeniden başlatıldığında veya güncellendiğinde verilerin silinmemesi için Kalıcı Disk (Persistent Disk) veya harici veritabanı bağlanmalı, düzenli olarak <strong>"Tam Yedek İndir"</strong> butonuyla bilgisayarınıza yedek alınmalıdır.';
+        warnEl.className = 'backup-success-box';
+        warnEl.innerHTML = '✅ <strong>Kalıcı Bulut Veritabanı (PostgreSQL) Aktif:</strong> Tüm ilanlar, kullanıcılar ve yüklenen fotoğraflar sunucu yeniden başlasa bile kalıcı olarak korunur.';
+      } else if (state.backupStatus.isRender && !state.backupStatus.hasPersistentDisk) {
+        warnEl.style.display = 'block';
+        warnEl.className = 'backup-warning-box';
+        warnEl.innerHTML = '⚠️ <strong>Önemli Bulut Uyarısı:</strong> Render ücretsiz planında <code>DATABASE_URL</code> tanımlı değilse veriler geçici diskte tutulur ve yeniden başlatmada silinir. Kalıcı koruma için Render paneline <code>DATABASE_URL</code> ekleyin veya düzenli olarak <strong>"Tam Yedek İndir"</strong> kullanın.';
       } else {
         warnEl.style.display = 'none';
       }
@@ -1257,12 +1262,28 @@ function handleListingTypeChange() {
   }
 }
 
-// Client-Side Image Compression
-async function compressImageFile(file) {
+// Client-Side Image Compression + Automatic AYSA Watermark
+let cachedWatermarkLogo = null;
+function loadWatermarkLogo() {
+  if (cachedWatermarkLogo) return Promise.resolve(cachedWatermarkLogo);
   return new Promise((resolve) => {
-    if (!file.type || !file.type.startsWith('image/') || file.size < 350 * 1024) {
-      return resolve(file);
-    }
+    const logo = new Image();
+    logo.onload = () => {
+      cachedWatermarkLogo = logo;
+      resolve(logo);
+    };
+    logo.onerror = () => resolve(null);
+    logo.src = '/aysa_logo.png';
+  });
+}
+
+async function compressImageFile(file) {
+  if (!file.type || !file.type.startsWith('image/')) {
+    return file;
+  }
+  const logoImg = await loadWatermarkLogo();
+
+  return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
@@ -1283,13 +1304,67 @@ async function compressImageFile(file) {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
+
+        // 1. Subtle center diagonal watermark (prevents cropping)
+        const minSide = Math.min(width, height);
+        ctx.save();
+        ctx.translate(width / 2, height / 2);
+        ctx.rotate(-Math.PI / 10);
+        ctx.globalAlpha = 0.16;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.lineWidth = Math.max(2, Math.round(minSide * 0.004));
+        const centerFontSize = Math.max(20, Math.round(minSide * 0.065));
+        ctx.font = `800 ${centerFontSize}px Inter, Arial, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeText('AYSA GAYRİMENKUL', 0, 0);
+        ctx.fillText('AYSA GAYRİMENKUL', 0, 0);
+        ctx.restore();
+
+        // 2. Corner AYSA logo + brand badge (bottom-right)
+        const pad = Math.max(12, Math.round(minSide * 0.028));
+        const logoSize = Math.max(32, Math.round(minSide * 0.085));
+        const fontSize = Math.max(12, Math.round(logoSize * 0.36));
+        ctx.save();
+        ctx.font = `700 ${fontSize}px Inter, Arial, sans-serif`;
+        const label = 'AYSA GAYRİMENKUL';
+        const textWidth = ctx.measureText(label).width;
+        const boxPadX = Math.max(8, Math.round(logoSize * 0.22));
+        const boxPadY = Math.max(6, Math.round(logoSize * 0.16));
+        const boxW = (logoImg ? logoSize + 8 : 0) + textWidth + boxPadX * 2;
+        const boxH = logoSize + boxPadY * 2;
+        const boxX = width - boxW - pad;
+        const boxY = height - boxH - pad;
+
+        ctx.globalAlpha = 0.62;
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(boxX, boxY, boxW, boxH, 10);
+        } else {
+          ctx.rect(boxX, boxY, boxW, boxH);
+        }
+        ctx.fill();
+
+        ctx.globalAlpha = 0.85;
+        if (logoImg) {
+          ctx.drawImage(logoImg, boxX + boxPadX, boxY + boxPadY, logoSize, logoSize);
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const textX = boxX + boxPadX + (logoImg ? logoSize + 8 : 0);
+        ctx.fillText(label, textX, boxY + boxH / 2);
+        ctx.restore();
+
         canvas.toBlob((blob) => {
           if (blob) {
             resolve(new File([blob], file.name.replace(/\.[^/.]+$/, '') + '.jpg', { type: 'image/jpeg' }));
           } else {
             resolve(file);
           }
-        }, 'image/jpeg', 0.84);
+        }, 'image/jpeg', 0.85);
       };
       img.onerror = () => resolve(file);
       img.src = e.target.result;

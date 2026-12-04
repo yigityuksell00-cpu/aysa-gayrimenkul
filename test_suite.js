@@ -9,7 +9,7 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aysa-test-'));
 process.env.DATA_DIR = tempDir;
 process.env.SESSION_SECRET = 'test-secret-key-aysa';
 
-const { app, readDB } = require('./server');
+const { app, initStorage } = require('./server');
 
 function request(baseUrl, method, urlPath, body = null, token = null) {
   return new Promise((resolve, reject) => {
@@ -52,7 +52,7 @@ function request(baseUrl, method, urlPath, body = null, token = null) {
 }
 
 async function runTests() {
-  readDB();
+  await initStorage();
   const server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   const port = server.address().port;
@@ -146,6 +146,8 @@ async function runTests() {
     );
     check('Consultant 1 creates listing with base64 photo', createListing1.status === 201 && createListing1.json.createdByName === 'Danışman 1');
     check('Uploaded photo saved to /uploads/', createListing1.json.photos[0].startsWith('/uploads/aysa_'));
+    const uploadedPhotoRes = await request(baseUrl, 'GET', createListing1.json.photos[0]);
+    check('Uploaded photo is served via GET /uploads/:filename', uploadedPhotoRes.status === 200);
     const lst1Id = createListing1.json.id;
 
     // Permission check: Consultant 2 cannot edit/delete Consultant 1's listing
@@ -216,6 +218,9 @@ async function runTests() {
 
     const backupManual = await request(baseUrl, 'POST', '/api/admin/backup-now', {}, adminToken);
     check('Admin creates manual backup snapshot', backupManual.status === 200 && backupManual.json.success === true);
+
+    const backupStatus = await request(baseUrl, 'GET', '/api/admin/backup-status', null, adminToken);
+    check('Admin backup-status reports storage capabilities', backupStatus.status === 200 && typeof backupStatus.json.hasPostgres === 'boolean');
 
     const backupDownload = await request(baseUrl, 'GET', '/api/admin/backup-download', null, adminToken);
     check('Admin downloads full portable backup JSON including uploads', backupDownload.status === 200 && backupDownload.json.database.listings.length === 1 && Object.keys(backupDownload.json.uploads).length >= 1);
