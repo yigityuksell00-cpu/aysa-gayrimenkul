@@ -54,6 +54,50 @@ function formatTL(num) {
   return Number(num).toLocaleString('tr-TR') + ' ₺';
 }
 
+function parseMoneyValue(val) {
+  const digits = String(val || '').replace(/[^0-9]/g, '');
+  return digits ? Number(digits) : 0;
+}
+
+function formatMoneyValue(num) {
+  if (num === null || num === undefined || num === '' || Number(num) === 0) return '';
+  const digits = String(num).replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  return Number(digits).toLocaleString('tr-TR');
+}
+
+function formatMoneyInput(el) {
+  if (!el) return;
+  const raw = el.value;
+  const cursor = el.selectionStart || raw.length;
+  const digitsBeforeCursor = raw.slice(0, cursor).replace(/[^0-9]/g, '').length;
+  const digits = raw.replace(/[^0-9]/g, '');
+
+  if (!digits) {
+    el.value = '';
+    return;
+  }
+
+  const formatted = Number(digits).toLocaleString('tr-TR');
+  el.value = formatted;
+
+  let seen = 0;
+  let newPos = formatted.length;
+  for (let i = 0; i < formatted.length; i++) {
+    if (/[0-9]/.test(formatted[i])) {
+      seen++;
+      if (seen === digitsBeforeCursor) {
+        newPos = i + 1;
+        break;
+      }
+    }
+  }
+  if (digitsBeforeCursor === 0) newPos = 0;
+  try {
+    el.setSelectionRange(newPos, newPos);
+  } catch {}
+}
+
 function trNormalize(str) {
   if (!str) return '';
   return String(str)
@@ -1340,7 +1384,7 @@ function openEditListingModal(id) {
   document.getElementById('lf-type').value = item.type || 'Konut';
   document.getElementById('lf-status').value = item.status || 'Satılık';
   document.getElementById('lf-title').value = item.title || '';
-  document.getElementById('lf-price').value = item.price || '';
+  document.getElementById('lf-price').value = formatMoneyValue(item.price);
   document.getElementById('lf-m2').value = item.m2 || '';
   document.getElementById('lf-rooms').value = item.rooms || '-';
   document.getElementById('lf-floor').value = item.floor === '-' ? '' : (item.floor || '');
@@ -1568,7 +1612,7 @@ async function submitListingForm(e) {
     title: document.getElementById('lf-title').value.trim(),
     type,
     status: document.getElementById('lf-status').value,
-    price: Number(document.getElementById('lf-price').value) || 0,
+    price: parseMoneyValue(document.getElementById('lf-price').value),
     m2: Number(document.getElementById('lf-m2').value) || 0,
     rooms: isLand ? '-' : (document.getElementById('lf-rooms').value || '-'),
     floor: isLand ? '-' : (document.getElementById('lf-floor').value.trim() || '-'),
@@ -1648,8 +1692,8 @@ function openEditDemandModal(id) {
   document.getElementById('df-status').value = d.status || 'Satılık';
   document.getElementById('df-district').value = d.district || 'Altıeylül';
   document.getElementById('df-rooms').value = d.rooms || '-';
-  document.getElementById('df-bmin').value = d.budgetMin || '';
-  document.getElementById('df-bmax').value = d.budgetMax || '';
+  document.getElementById('df-bmin').value = formatMoneyValue(d.budgetMin);
+  document.getElementById('df-bmax').value = formatMoneyValue(d.budgetMax);
   document.getElementById('df-notes').value = d.notes || '';
 
   populateConsultantDropdowns();
@@ -1667,8 +1711,8 @@ async function submitDemandForm(e) {
     status: document.getElementById('df-status').value,
     district: document.getElementById('df-district').value.trim(),
     rooms: document.getElementById('df-rooms').value,
-    budgetMin: Number(document.getElementById('df-bmin').value) || 0,
-    budgetMax: Number(document.getElementById('df-bmax').value) || 0,
+    budgetMin: parseMoneyValue(document.getElementById('df-bmin').value),
+    budgetMax: parseMoneyValue(document.getElementById('df-bmax').value),
     consultantId: document.getElementById('df-consultant').value,
     notes: document.getElementById('df-notes').value.trim()
   };
