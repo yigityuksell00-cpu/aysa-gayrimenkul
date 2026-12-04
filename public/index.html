@@ -16,9 +16,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=3.1">
+  <link rel="stylesheet" href="/style.css?v=3.2">
+  <style id="dev-custom-css"></style>
 </head>
 <body>
+
+  <!-- Optional Global System Banner -->
+  <div id="global-system-banner" class="global-system-banner" style="display: none;"></div>
 
   <!-- In-App Notification Toast -->
   <div id="toast-notification-banner" class="toast-notification" onclick="handleToastClick()">
@@ -81,8 +85,8 @@
         <div class="brand-section" onclick="switchTab('havuz')">
           <img src="/aysa_logo.png" alt="AYSA Gayrimenkul Logo" class="brand-logo">
           <div class="brand-title">
-            <h1>AYSA <span style="font-size: 0.78rem; font-weight: 500; color: #94a3b8;">GAYRİMENKUL</span></h1>
-            <div class="badge-sub">Ofis Portföy Havuzu</div>
+            <h1 id="brand-site-title">AYSA <span style="font-size: 0.78rem; font-weight: 500; color: #94a3b8;">GAYRİMENKUL</span></h1>
+            <div class="badge-sub" id="brand-site-subtitle">Ofis Portföy Havuzu</div>
           </div>
         </div>
 
@@ -126,6 +130,9 @@
         </button>
         <button class="tab-btn" id="tab-admin" onclick="switchTab('admin')" style="display: none;">
           ⚙️ Yönetim Paneli
+        </button>
+        <button class="tab-btn dev-tab-btn" id="tab-dev" onclick="switchTab('dev')" style="display: none;">
+          🛠️ Geliştirici Konsolu
         </button>
       </div>
 
@@ -268,6 +275,138 @@
         </div>
       </section>
 
+      <!-- TAB 5: GELİŞTİRİCİ KONSOLU (Sadece dev-yigit Super Admin) -->
+      <section id="view-dev" style="display: none;">
+        <div class="dev-banner">
+          <div class="banner-left">
+            <h2>🛠️ Geliştirici & Sistem Kontrol Konsolu (dev-yigit)</h2>
+            <p>Aktif cihazları, canlı sistem ayarlarını, özel CSS/tasarımı, ham veritabanını ve güvenlik kayıtlarını yönetin.</p>
+          </div>
+          <div class="murat-pdf-actions">
+            <button class="btn-pdf-murat" style="background: #fff; color: #0f172a;" onclick="loadDevOverview()">
+              🔄 Verileri Yenile
+            </button>
+            <button class="btn-pdf-murat" style="background: #ef4444; color: #fff;" onclick="revokeAllOtherSessions()">
+              🚫 Diğer Tüm Cihazları Çıkar
+            </button>
+          </div>
+        </div>
+
+        <!-- System Metrics -->
+        <div class="stats-grid" id="dev-metrics-grid"></div>
+
+        <!-- Active Users & Devices -->
+        <div class="section-header">
+          <div class="section-title">📱 Aktif Kullanıcılar & Bağlı Cihazlar</div>
+        </div>
+        <div style="overflow-x: auto; margin-bottom: 24px;">
+          <table class="consultant-table">
+            <thead>
+              <tr>
+                <th>Kullanıcı</th>
+                <th>Cihaz / Tarayıcı</th>
+                <th>IP Adresi</th>
+                <th>Son İşlem & Durum</th>
+                <th>Müdahale</th>
+              </tr>
+            </thead>
+            <tbody id="dev-sessions-tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- Live Site & Code Settings -->
+        <div class="dev-card">
+          <h3>⚡ Canlı Site & Kod Ayarları (Yeniden Deploy Gerektirmez)</h3>
+          <form onsubmit="saveDevConfig(event)" style="margin-top: 14px; display: flex; flex-direction: column; gap: 14px;">
+            <div class="form-row">
+              <div class="form-group">
+                <label>Site Başlığı</label>
+                <input type="text" class="form-input" id="dev-cfg-title" placeholder="AYSA GAYRİMENKUL">
+              </div>
+              <div class="form-group">
+                <label>Alt Başlık</label>
+                <input type="text" class="form-input" id="dev-cfg-subtitle" placeholder="Ofis Portföy Havuzu">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>Ana Tema Rengi</label>
+                <input type="color" class="form-input" id="dev-cfg-color" value="#1b75bb" style="height: 44px; padding: 4px;">
+              </div>
+              <div class="form-group">
+                <label>Üst Duyuru Bannerı (Boşsa gizlenir)</label>
+                <input type="text" class="form-input" id="dev-cfg-banner" placeholder="Örn: Sistem güncellemesi tamamlandı...">
+              </div>
+            </div>
+
+            <div class="dev-toggles-grid">
+              <label class="checkbox-card">
+                <input type="checkbox" id="dev-cfg-maintenance">
+                <span>🚧 Bakım Modu (Sadece dev-yigit girebilir)</span>
+              </label>
+              <label class="checkbox-card">
+                <input type="checkbox" id="dev-cfg-watermark" checked>
+                <span>🛡️ Otomatik AYSA Fotoğraf Filigranı</span>
+              </label>
+              <label class="checkbox-card">
+                <input type="checkbox" id="dev-cfg-client-share" checked>
+                <span>🔗 Müşteri Sunum Linkleri Açık</span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label>🎨 Canlı Özel CSS (Sayfa stiline anında eklenir)</label>
+              <textarea class="form-textarea dev-code-editor" id="dev-cfg-css" rows="4" placeholder="/* Örn: .property-card { border-radius: 18px; } */"></textarea>
+            </div>
+
+            <button type="submit" class="btn-primary" style="align-self: flex-start;">
+              💾 Canlı Ayarları Uygula
+            </button>
+          </form>
+        </div>
+
+        <!-- Raw JSON Database Live Editor -->
+        <div class="dev-card" style="margin-top: 20px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+            <h3>🧬 Canlı Veritabanı JSON Editörü</h3>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <select class="form-select compact-select" id="dev-raw-section" onchange="loadDevRawSection()">
+                <option value="listings">listings (İlanlar)</option>
+                <option value="demands">demands (Talepler)</option>
+                <option value="notifications">notifications (Bildirimler)</option>
+                <option value="systemConfig">systemConfig (Sistem Ayarları)</option>
+              </select>
+              <button type="button" class="btn-secondary-outline" onclick="loadDevRawSection()">Yükle</button>
+              <button type="button" class="btn-primary" style="padding: 8px 14px; font-size: 0.84rem;" onclick="saveDevRawSection()">💾 JSON Kaydet</button>
+            </div>
+          </div>
+          <textarea class="form-textarea dev-code-editor" id="dev-raw-json" rows="10" spellcheck="false"></textarea>
+        </div>
+
+        <!-- Audit Logs -->
+        <div class="dev-card" style="margin-top: 20px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <h3>📜 Güvenlik & İşlem Kayıtları (Audit Log)</h3>
+            <button type="button" class="btn-secondary-outline" onclick="clearDevAuditLogs()">🗑️ Kayıtları Temizle</button>
+          </div>
+          <div style="overflow-x: auto; max-height: 360px;">
+            <table class="consultant-table">
+              <thead>
+                <tr>
+                  <th>Tarih / Saat</th>
+                  <th>Kullanıcı</th>
+                  <th>İşlem</th>
+                  <th>Detay</th>
+                  <th>Cihaz / IP</th>
+                </tr>
+              </thead>
+              <tbody id="dev-audit-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
     </div><!-- /app-container -->
 
     <!-- Floating Action Button -->
@@ -293,6 +432,10 @@
       <button class="bottom-nav-item" id="bnav-admin" onclick="switchTab('admin')" style="display: none;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
         <span>Yönetim</span>
+      </button>
+      <button class="bottom-nav-item" id="bnav-dev" onclick="switchTab('dev')" style="display: none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+        <span>Dev</span>
       </button>
     </nav>
 
@@ -644,6 +787,6 @@
   <!-- PRINT CONTAINER -->
   <div id="print-container"></div>
 
-  <script src="/app.js?v=3.1"></script>
+  <script src="/app.js?v=3.2"></script>
 </body>
 </html>

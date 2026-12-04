@@ -5,6 +5,16 @@
 const state = {
   token: null,
   currentUser: null,
+  systemConfig: {
+    siteTitle: 'AYSA GAYRİMENKUL',
+    siteSubtitle: 'Ofis Portföy Havuzu',
+    primaryColor: '#1b75bb',
+    maintenanceMode: false,
+    watermarkEnabled: true,
+    clientShareEnabled: true,
+    globalBannerText: '',
+    customCss: ''
+  },
   users: [],
   listings: [],
   demands: [],
@@ -106,11 +116,53 @@ async function apiFetch(url, options = {}) {
     clearSessionAndShowLogin('Oturum süreniz doldu, lütfen tekrar giriş yapın.');
     throw new Error('Unauthorized');
   }
+  if (res.status === 503) {
+    clearSessionAndShowLogin('Sistem bakım çalışması nedeniyle geçici olarak kapalıdır.');
+    throw new Error('Maintenance');
+  }
   return res;
+}
+
+async function loadPublicConfig() {
+  try {
+    const res = await fetch('/api/config/public');
+    if (!res.ok) return;
+    const cfg = await res.json();
+    applySystemConfig(cfg);
+  } catch {}
+}
+
+function applySystemConfig(cfg) {
+  if (!cfg) return;
+  state.systemConfig = { ...state.systemConfig, ...cfg };
+
+  const titleEl = document.getElementById('brand-site-title');
+  if (titleEl && cfg.siteTitle) titleEl.innerText = cfg.siteTitle;
+
+  const subEl = document.getElementById('brand-site-subtitle');
+  if (subEl && cfg.siteSubtitle) subEl.innerText = cfg.siteSubtitle;
+
+  const bannerEl = document.getElementById('global-system-banner');
+  if (bannerEl) {
+    if (cfg.globalBannerText && cfg.globalBannerText.trim()) {
+      bannerEl.innerText = cfg.globalBannerText.trim();
+      bannerEl.style.display = 'block';
+    } else {
+      bannerEl.style.display = 'none';
+    }
+  }
+
+  const styleTag = document.getElementById('dev-custom-css');
+  if (styleTag) {
+    const colorCss = cfg.primaryColor ? `:root { --primary: ${cfg.primaryColor}; }` : '';
+    styleTag.textContent = `${colorCss}\n${cfg.customCss || ''}`;
+  }
 }
 
 // --- INITIALIZATION ---
 document.addEventListener('DOMContentLoaded', async () => {
+  await loadPublicConfig();
+
   const urlParams = new URLSearchParams(window.location.search);
   const targetListingId = urlParams.get('listing');
   const isClientMode = urlParams.get('client') === '1';
@@ -215,8 +267,16 @@ async function handleLoginSubmit(e) {
   }
 }
 
-function handleLogout() {
+async function handleLogout() {
   if (!confirm('Çıkış yapmak istediğinize emin misiniz?')) return;
+  try {
+    if (state.token) {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${state.token}` }
+      });
+    }
+  } catch {}
   clearSessionAndShowLogin();
 }
 
@@ -250,25 +310,31 @@ async function bootOfficeApp(openListingId = null) {
 
 function updateUserUI() {
   if (!state.currentUser) return;
-  const isAdmin = !!state.currentUser.isAdmin;
+  const isAdmin = !!state.currentUser.isAdmin || !!state.currentUser.isSuperAdmin;
+  const isSuperAdmin = !!state.currentUser.isSuperAdmin;
 
   const avatarEl = document.getElementById('current-user-avatar');
   if (avatarEl) avatarEl.innerText = state.currentUser.avatar || 'AY';
 
   const nameEl = document.getElementById('current-user-name');
   if (nameEl) {
-    nameEl.innerText = isAdmin ? `${state.currentUser.name} (Yönetici)` : state.currentUser.name;
+    if (isSuperAdmin) nameEl.innerText = `${state.currentUser.name} (Dev)`;
+    else if (isAdmin) nameEl.innerText = `${state.currentUser.name} (Yönetici)`;
+    else nameEl.innerText = state.currentUser.name;
   }
 
-  // Show/hide Admin tab
   const tabAdmin = document.getElementById('tab-admin');
   const bnavAdmin = document.getElementById('bnav-admin');
   if (tabAdmin) tabAdmin.style.display = isAdmin ? 'flex' : 'none';
   if (bnavAdmin) bnavAdmin.style.display = isAdmin ? 'flex' : 'none';
 
-  if (!isAdmin && state.activeTab === 'admin') {
-    switchTab('havuz');
-  }
+  const tabDev = document.getElementById('tab-dev');
+  const bnavDev = document.getElementById('bnav-dev');
+  if (tabDev) tabDev.style.display = isSuperAdmin ? 'flex' : 'none';
+  if (bnavDev) bnavDev.style.display = isSuperAdmin ? 'flex' : 'none';
+
+  if (!isAdmin && state.activeTab === 'admin') switchTab('havuz');
+  if (!isSuperAdmin && state.activeTab === 'dev') switchTab('havuz');
 }
 
 // --- PUBLIC CLIENT PRESENTATION MODE ---
@@ -587,11 +653,14 @@ async function handleSendBroadcast(e) {
 
 // --- TAB NAVIGATION ---
 function switchTab(tabId) {
-  if (tabId === 'admin' && (!state.currentUser || !state.currentUser.isAdmin)) {
+  if (tabId === 'admin' && (!state.currentUser || (!state.currentUser.isAdmin && !state.currentUser.isSuperAdmin))) {
+    tabId = 'havuz';
+  }
+  if (tabId === 'dev' && (!state.currentUser || !state.currentUser.isSuperAdmin)) {
     tabId = 'havuz';
   }
   state.activeTab = tabId;
-  const tabs = ['havuz', 'talepler', 'eslesmeler', 'admin'];
+  const tabs = ['havuz', 'talepler', 'eslesmeler', 'admin', 'dev'];
 
   tabs.forEach(t => {
     const view = document.getElementById(`view-${t}`);
@@ -621,9 +690,13 @@ function switchTab(tabId) {
     fabLabel.innerText = 'Yeni İlan';
   }
 
-  if (tabId === 'admin' && state.currentUser && state.currentUser.isAdmin) {
+  if (tabId === 'admin' && state.currentUser && (state.currentUser.isAdmin || state.currentUser.isSuperAdmin)) {
     loadStats();
     loadBackupStatus();
+  }
+  if (tabId === 'dev' && state.currentUser && state.currentUser.isSuperAdmin) {
+    loadDevOverview();
+    loadDevRawSection();
   }
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1305,58 +1378,54 @@ async function compressImageFile(file) {
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
 
-        // 1. Subtle center diagonal watermark (prevents cropping)
-        const minSide = Math.min(width, height);
-        ctx.save();
-        ctx.translate(width / 2, height / 2);
-        ctx.rotate(-Math.PI / 10);
-        ctx.globalAlpha = 0.16;
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
-        ctx.lineWidth = Math.max(2, Math.round(minSide * 0.004));
-        const centerFontSize = Math.max(20, Math.round(minSide * 0.065));
-        ctx.font = `800 ${centerFontSize}px Inter, Arial, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.strokeText('AYSA GAYRİMENKUL', 0, 0);
-        ctx.fillText('AYSA GAYRİMENKUL', 0, 0);
-        ctx.restore();
+        // Watermarks (if enabled in systemConfig)
+        if (state.systemConfig.watermarkEnabled !== false) {
+          const minSide = Math.min(width, height);
+          ctx.save();
+          ctx.translate(width / 2, height / 2);
+          ctx.rotate(-Math.PI / 10);
+          ctx.globalAlpha = 0.16;
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+          ctx.lineWidth = Math.max(2, Math.round(minSide * 0.004));
+          const centerFontSize = Math.max(20, Math.round(minSide * 0.065));
+          ctx.font = `800 ${centerFontSize}px Inter, Arial, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.strokeText('AYSA GAYRİMENKUL', 0, 0);
+          ctx.fillText('AYSA GAYRİMENKUL', 0, 0);
+          ctx.restore();
 
-        // 2. Corner AYSA logo + brand badge (bottom-right)
-        const pad = Math.max(12, Math.round(minSide * 0.028));
-        const logoSize = Math.max(32, Math.round(minSide * 0.085));
-        const fontSize = Math.max(12, Math.round(logoSize * 0.36));
-        ctx.save();
-        ctx.font = `700 ${fontSize}px Inter, Arial, sans-serif`;
-        const label = 'AYSA GAYRİMENKUL';
-        const textWidth = ctx.measureText(label).width;
-        const boxPadX = Math.max(8, Math.round(logoSize * 0.22));
-        const boxPadY = Math.max(6, Math.round(logoSize * 0.16));
-        const boxW = (logoImg ? logoSize + 8 : 0) + textWidth + boxPadX * 2;
-        const boxH = logoSize + boxPadY * 2;
-        const boxX = width - boxW - pad;
-        const boxY = height - boxH - pad;
+          const pad = Math.max(12, Math.round(minSide * 0.028));
+          const logoSize = Math.max(32, Math.round(minSide * 0.085));
+          const fontSize = Math.max(12, Math.round(logoSize * 0.36));
+          ctx.save();
+          ctx.font = `700 ${fontSize}px Inter, Arial, sans-serif`;
+          const label = 'AYSA GAYRİMENKUL';
+          const textWidth = ctx.measureText(label).width;
+          const boxPadX = Math.max(8, Math.round(logoSize * 0.22));
+          const boxPadY = Math.max(6, Math.round(logoSize * 0.16));
+          const boxW = (logoImg ? logoSize + 8 : 0) + textWidth + boxPadX * 2;
+          const boxH = logoSize + boxPadY * 2;
+          const boxX = width - boxW - pad;
+          const boxY = height - boxH - pad;
 
-        ctx.globalAlpha = 0.62;
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        if (ctx.roundRect) {
-          ctx.roundRect(boxX, boxY, boxW, boxH, 10);
-        } else {
-          ctx.rect(boxX, boxY, boxW, boxH);
+          ctx.globalAlpha = 0.62;
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(boxX, boxY, boxW, boxH, 10);
+          else ctx.rect(boxX, boxY, boxW, boxH);
+          ctx.fill();
+
+          ctx.globalAlpha = 0.85;
+          if (logoImg) ctx.drawImage(logoImg, boxX + boxPadX, boxY + boxPadY, logoSize, logoSize);
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          const textX = boxX + boxPadX + (logoImg ? logoSize + 8 : 0);
+          ctx.fillText(label, textX, boxY + boxH / 2);
+          ctx.restore();
         }
-        ctx.fill();
-
-        ctx.globalAlpha = 0.85;
-        if (logoImg) {
-          ctx.drawImage(logoImg, boxX + boxPadX, boxY + boxPadY, logoSize, logoSize);
-        }
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        const textX = boxX + boxPadX + (logoImg ? logoSize + 8 : 0);
-        ctx.fillText(label, textX, boxY + boxH / 2);
-        ctx.restore();
 
         canvas.toBlob((blob) => {
           if (blob) {
@@ -1937,4 +2006,204 @@ async function printAllPortfolioPDF() {
   `;
 
   setTimeout(() => window.print(), 150);
+}
+
+// ===================================================
+// SUPER ADMIN / DEVELOPER CONSOLE (dev-yigit)
+// ===================================================
+async function loadDevOverview() {
+  if (!state.currentUser || !state.currentUser.isSuperAdmin) return;
+  try {
+    const res = await apiFetch('/api/dev/overview');
+    const data = await res.json();
+    if (!res.ok) return;
+
+    const sys = data.system;
+    const metricsEl = document.getElementById('dev-metrics-grid');
+    if (metricsEl) {
+      const mins = Math.floor(sys.uptimeSeconds / 60);
+      metricsEl.innerHTML = `
+        <div class="stat-card">
+          <span class="stat-label">Depolama Motoru</span>
+          <span class="stat-num" style="font-size: 1.05rem; color: #34d399;">${escapeHtml(sys.storageMode)}</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Aktif Cihaz / Oturum</span>
+          <span class="stat-num" style="color: var(--primary-light);">${sys.counts.activeSessions} Cihaz</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Sunucu Çalışma / RAM</span>
+          <span class="stat-num" style="font-size: 1.15rem;">${mins} dk • ${sys.memoryRssMB} MB</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Veritabanı Boyutu</span>
+          <span class="stat-num" style="font-size: 1.15rem; color: var(--accent-gold);">${sys.dbSizeKB} KB (${sys.counts.listings} İlan)</span>
+        </div>
+      `;
+    }
+
+    const sesBody = document.getElementById('dev-sessions-tbody');
+    if (sesBody) {
+      if (!data.sessions || data.sessions.length === 0) {
+        sesBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #94a3b8;">Aktif oturum bulunmuyor.</td></tr>';
+      } else {
+        sesBody.innerHTML = data.sessions.map(s => `
+          <tr>
+            <td>
+              <div style="font-weight: 700; color: #fff;">${escapeHtml(s.name)} ${s.isCurrent ? '<span style="color: #34d399; font-size: 0.72rem;">(Bu Cihaz)</span>' : ''}</div>
+              <div style="font-size: 0.75rem; color: #94a3b8;">@${escapeHtml(s.username)} • ${escapeHtml(s.role || '')}</div>
+            </td>
+            <td style="color: #e2e8f0; font-size: 0.85rem;">${escapeHtml(s.device)}</td>
+            <td><code style="background: #111316; padding: 2px 7px; border-radius: 5px; color: var(--primary-light);">${escapeHtml(s.ip)}</code></td>
+            <td>
+              <span class="status-pill ${s.isOnline ? 'active' : 'passive'}">${s.isOnline ? '🟢 Çevrimiçi' : `🟡 ${s.idleMinutes} dk önce`}</span>
+              <div style="font-size: 0.74rem; color: #94a3b8; margin-top: 4px;">${escapeHtml(s.lastAction || '')}</div>
+            </td>
+            <td>
+              ${!s.isCurrent
+                ? `<button class="btn-secondary-outline" style="border-color: rgba(239,68,68,0.45); color: #fca5a5; padding: 5px 10px; font-size: 0.76rem;" onclick="revokeSession('${escapeHtml(s.sid)}')">Oturumu Kapat</button>`
+                : '<span style="font-size: 0.75rem; color: #64748b;">Aktif Geliştirici</span>'}
+            </td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    // Populate Live Config form
+    const cfg = data.systemConfig;
+    if (cfg) {
+      applySystemConfig(cfg);
+      document.getElementById('dev-cfg-title').value = cfg.siteTitle || '';
+      document.getElementById('dev-cfg-subtitle').value = cfg.siteSubtitle || '';
+      document.getElementById('dev-cfg-color').value = cfg.primaryColor || '#1b75bb';
+      document.getElementById('dev-cfg-banner').value = cfg.globalBannerText || '';
+      document.getElementById('dev-cfg-maintenance').checked = !!cfg.maintenanceMode;
+      document.getElementById('dev-cfg-watermark').checked = cfg.watermarkEnabled !== false;
+      document.getElementById('dev-cfg-client-share').checked = cfg.clientShareEnabled !== false;
+      document.getElementById('dev-cfg-css').value = cfg.customCss || '';
+    }
+
+    // Audit Logs
+    const auditBody = document.getElementById('dev-audit-tbody');
+    if (auditBody) {
+      if (!data.auditLogs || data.auditLogs.length === 0) {
+        auditBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #94a3b8;">Kayıt bulunmuyor.</td></tr>';
+      } else {
+        auditBody.innerHTML = data.auditLogs.map(log => `
+          <tr>
+            <td style="font-size: 0.78rem; color: #94a3b8; white-space: nowrap;">${new Date(log.time).toLocaleString('tr-TR')}</td>
+            <td style="font-weight: 600; color: #fff;">${escapeHtml(log.userName)}</td>
+            <td><span style="color: var(--primary-light); font-weight: 600;">${escapeHtml(log.action)}</span></td>
+            <td style="font-size: 0.82rem; color: #cbd5e1;">${escapeHtml(log.detail || '-')}</td>
+            <td style="font-size: 0.76rem; color: #94a3b8;">${escapeHtml(log.device)} • ${escapeHtml(log.ip)}</td>
+          </tr>
+        `).join('');
+      }
+    }
+  } catch (err) {
+    console.error('Dev overview error:', err);
+  }
+}
+
+async function revokeSession(sid) {
+  if (!confirm('Bu cihazın oturumunu anında kapatmak istiyor musunuz?')) return;
+  try {
+    const res = await apiFetch(`/api/dev/sessions/${encodeURIComponent(sid)}/revoke`, { method: 'POST' });
+    if (res.ok) {
+      showToast('Oturum Kapatıldı', 'Cihaz sistemden çıkarıldı.', '🚫');
+      loadDevOverview();
+    }
+  } catch {}
+}
+
+async function revokeAllOtherSessions() {
+  if (!confirm('Kendi oturumunuz hariç diğer TÜM cihazları sistemden çıkarmak istiyor musunuz?')) return;
+  try {
+    const res = await apiFetch('/api/dev/sessions/revoke-all', { method: 'POST' });
+    const data = await res.json();
+    if (res.ok) {
+      showToast('Tamamlandı', `${data.revokedCount} cihaz oturumu kapatıldı.`, '🚫');
+      loadDevOverview();
+    }
+  } catch {}
+}
+
+async function saveDevConfig(e) {
+  e.preventDefault();
+  const payload = {
+    siteTitle: document.getElementById('dev-cfg-title').value.trim(),
+    siteSubtitle: document.getElementById('dev-cfg-subtitle').value.trim(),
+    primaryColor: document.getElementById('dev-cfg-color').value,
+    globalBannerText: document.getElementById('dev-cfg-banner').value.trim(),
+    maintenanceMode: document.getElementById('dev-cfg-maintenance').checked,
+    watermarkEnabled: document.getElementById('dev-cfg-watermark').checked,
+    clientShareEnabled: document.getElementById('dev-cfg-client-share').checked,
+    customCss: document.getElementById('dev-cfg-css').value
+  };
+
+  try {
+    const res = await apiFetch('/api/dev/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      applySystemConfig(data.systemConfig);
+      showToast('Canlı Ayarlar Uygulandı', 'Değişiklikler anında yayına alındı.', '⚡');
+      loadDevOverview();
+    } else {
+      showToast('Hata', data.error || 'Ayarlar kaydedilemedi.', '⚠️');
+    }
+  } catch {}
+}
+
+async function loadDevRawSection() {
+  const section = document.getElementById('dev-raw-section').value;
+  try {
+    const res = await apiFetch(`/api/dev/raw-db?section=${encodeURIComponent(section)}`);
+    const payload = await res.json();
+    if (res.ok) {
+      document.getElementById('dev-raw-json').value = JSON.stringify(payload.data, null, 2);
+    }
+  } catch {}
+}
+
+async function saveDevRawSection() {
+  const section = document.getElementById('dev-raw-section').value;
+  const rawText = document.getElementById('dev-raw-json').value;
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch (err) {
+    showToast('JSON Hatası', 'Geçersiz JSON formatı: ' + err.message, '⚠️');
+    return;
+  }
+
+  if (!confirm(`"${section}" verisini doğrudan güncellemek istediğinize emin misiniz?`)) return;
+  try {
+    const res = await apiFetch('/api/dev/raw-db', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ section, data: parsed })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      showToast('Veritabanı Güncellendi', `${section} bölümü canlı olarak kaydedildi.`, '🧬');
+      await Promise.all([loadListings(), loadDemands(), loadMatches(), loadNotifications(), loadPublicConfig(), loadDevOverview()]);
+    } else {
+      showToast('Hata', data.error || 'Kaydedilemedi.', '⚠️');
+    }
+  } catch {}
+}
+
+async function clearDevAuditLogs() {
+  if (!confirm('Tüm güvenlik ve işlem kayıtlarını temizlemek istiyor musunuz?')) return;
+  try {
+    const res = await apiFetch('/api/dev/audit', { method: 'DELETE' });
+    if (res.ok) {
+      showToast('Temizlendi', 'Audit kayıtları sıfırlandı.', '🗑️');
+      loadDevOverview();
+    }
+  } catch {}
 }

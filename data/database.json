@@ -1,135 +1,170 @@
 {
   "meta": {
-    "version": 2,
-    "sessionSecret": "8dfacd250433f08677ff29dadb8bb8c03c1f94f9adf1b15588916086f044e4bc",
+    "version": 3,
+    "sessionSecret": "3928ceee7ccd82b3c53fcdab63df6ad17c72424795ab49972e42354d28a09e8b",
     "lastWeeklyBackupAt": null
+  },
+  "systemConfig": {
+    "siteTitle": "AYSA GAYRİMENKUL",
+    "siteSubtitle": "Ofis Portföy Havuzu",
+    "primaryColor": "#1b75bb",
+    "maintenanceMode": false,
+    "watermarkEnabled": true,
+    "clientShareEnabled": true,
+    "globalBannerText": "",
+    "customCss": ""
   },
   "users": [
     {
+      "id": "u-dev-yigit",
+      "username": "dev-yigit",
+      "passwordHash": "78952cd815a6854aa0c07a8ac72f10d0:e321673cc0de838d620c899f45940217eaf0cac268d22f7b49e3a5e4b92964ebb3abb0e5a8ab253e27b53ef9b6f1983fbb73efda411cedc0df44ad9164c2e75e",
+      "name": "Yiğit Yüksel",
+      "role": "Sistem Geliştiricisi (Super Admin)",
+      "phone": "",
+      "avatar": "YY",
+      "isAdmin": true,
+      "isSuperAdmin": true,
+      "active": true,
+      "tokenVersion": 1,
+      "createdAt": "2026-12-04T21:09:43.409Z"
+    },
+    {
       "id": "u1",
       "username": "muratozcan",
-      "passwordHash": "e102edf17de208fe0fb3518f157d4794:060aae0751e8df9a53e29316ce6d859c24712689cce7737ff3b03c99edb1219298addabe03d35f5a4c08d3b26a6e498ca2e1b56cc386ececde81829e7f2b8273",
+      "passwordHash": "a1b0e4b73fc5bfa54910904cc5f09748:f4b91087645250e658cfe7e0f13b7556c846156dd47b5475ca0b8395c2cd09e2e5e7b075721f91dce2ba4655080e16d79067cee6099750360159763285f42595",
       "name": "Murat Özcan",
       "role": "Yönetici (Admin)",
       "phone": "",
       "avatar": "MÖ",
       "isAdmin": true,
+      "isSuperAdmin": false,
       "active": true,
       "tokenVersion": 1,
-      "createdAt": "2026-12-04T20:21:55.212Z"
+      "createdAt": "2026-12-04T21:09:43.461Z"
     },
     {
       "id": "u-d1",
       "username": "1",
-      "passwordHash": "aaadff49623caff2b2e2cc95b339ccc8:bc933901dbc311d6799fbfc3999efb847014a08c05b8dafc41d03dfc8ef67533fa52ab2bbe39bf8d5869aeee2e1ee5a1aa4fbbadbf1509b29728eb4017886f75",
+      "passwordHash": "4708637400b005770305c2f3feda61b2:56c3f7355cc0b624832d0ddc4e21d168a7298b74dd7921e2c491608cece6a1386f926f2953f22ea9e6635a48ae59733316fefb42cf8e81ddb271a7f23d6caf20",
       "name": "Danışman 1",
       "role": "Gayrimenkul Danışmanı",
       "phone": "",
       "avatar": "D1",
       "isAdmin": false,
+      "isSuperAdmin": false,
       "active": true,
       "tokenVersion": 1,
-      "createdAt": "2026-12-04T20:21:55.261Z"
+      "createdAt": "2026-12-04T21:09:43.490Z"
     },
     {
       "id": "u-d2",
       "username": "2",
-      "passwordHash": "d5da6a5c4d68d959e35bc27e73ffd188:f52371d9ac0426dcec9111086ece7fcd2ab22a0758008c019df456435d36e1536e51de5449bfdecdcc48a6fbd6f3d7909908147e30087e8fddf6f896e859e825",
+      "passwordHash": "b56d0a84fc7c69598d00f07bfd6f3da0:c412198b6634f366bc9ca6ced428a85ee642218f378bb3bfac3f7ca80ffc2127dc7fe4220f5af53cd10bd143e70f8fd3df2e5b1e2a2f9366891304785d0d7f9a",
       "name": "Danışman 2",
       "role": "Gayrimenkul Danışmanı",
       "phone": "",
       "avatar": "D2",
       "isAdmin": false,
+      "isSuperAdmin": false,
       "active": true,
       "tokenVersion": 1,
-      "createdAt": "2026-12-04T20:21:55.292Z"
+      "createdAt": "2026-12-04T21:09:43.520Z"
     },
     {
       "id": "u-d3",
       "username": "3",
-      "passwordHash": "3f8a5431ec2a9b9527a5ad76210e2209:da78846e36b60a09339577b032898e542ec7ec925cb3071a96744efbb5b96460f215811dd69dcd150cc4f5151cc2d18a564f00491443d5f57869c471fdcb4157",
+      "passwordHash": "ae5f476e6d0503cbf571b0fe306e4985:bb7a4a024a187dc87835ab24d91feb024d169e9fdbde43bf399e7a76d7f01cefb06771bef3626dea48c29f6e68e764eeddea5c938501c41a9e727881dec041b0",
       "name": "Danışman 3",
       "role": "Gayrimenkul Danışmanı",
       "phone": "",
       "avatar": "D3",
       "isAdmin": false,
+      "isSuperAdmin": false,
       "active": true,
       "tokenVersion": 1,
-      "createdAt": "2026-12-04T20:21:55.323Z"
+      "createdAt": "2026-12-04T21:09:43.549Z"
     },
     {
       "id": "u-d4",
       "username": "4",
-      "passwordHash": "41b58fc729b1a4d9f6ad1876869a1a64:566130713d2c44517687403a5ef71da4f835d68ad356e3727895612a903d41334dca2a295961a6d5bf4bc01e0b1c19ac71068ff94b78c1daa9e2398e8fa3174c",
+      "passwordHash": "87d46ba86b2cf185823d1db78977470a:9dedaea2e6b3e8feafea26031f9c35c4f92950e8e520fc9f9baa102a3a15abef65b470fd251576a6df6d9f6c5cdb95059b8c4507442568851dfa69807810a53e",
       "name": "Danışman 4",
       "role": "Gayrimenkul Danışmanı",
       "phone": "",
       "avatar": "D4",
       "isAdmin": false,
+      "isSuperAdmin": false,
       "active": true,
       "tokenVersion": 1,
-      "createdAt": "2026-12-04T20:21:55.354Z"
+      "createdAt": "2026-12-04T21:09:43.582Z"
     },
     {
       "id": "u-d5",
       "username": "5",
-      "passwordHash": "cbff8da2955394250cc314a7139f8d3b:3e84d411b474edc865ff761f6de468eb762367805e3c145a7d23ffd45a8e14c102a456058850919322e05ed680447b59e903cb2bca925f06ee077a67e779ba01",
+      "passwordHash": "f83597a27491529b87b80c33d0a67f6d:67d62e5c541cabb8d18876810858732aed5a74437ad218a9164d323d5e49ec41d3d112851ed6e0e03955aa01e0b0c610bcd94f6011afadfa6516bfa4dda61480",
       "name": "Danışman 5",
       "role": "Gayrimenkul Danışmanı",
       "phone": "",
       "avatar": "D5",
       "isAdmin": false,
+      "isSuperAdmin": false,
       "active": true,
       "tokenVersion": 1,
-      "createdAt": "2026-12-04T20:21:55.385Z"
+      "createdAt": "2026-12-04T21:09:43.619Z"
     },
     {
       "id": "u-d6",
       "username": "6",
-      "passwordHash": "a6f7808b88e2d9f8e1ca31ea26585ca8:0ab3a34f3956af2269acaae17a221501151ff4cbcb53acbe367a1de8c5a008aa7032516f2e39b7799827bdf5e6305259fe6924cf1d9152ab5682309d4751f5b5",
+      "passwordHash": "bf1dcbcb68ea7bda06eb3e3f362aa4f6:e00e590d6160294c70cf1f0128d5959676d2b6a9b7581bb3ad69ee66759300419546f79f97dc048f57de22eb78eae363187bc0875afc3a0909eebf7fc9cb7650",
       "name": "Danışman 6",
       "role": "Gayrimenkul Danışmanı",
       "phone": "",
       "avatar": "D6",
       "isAdmin": false,
+      "isSuperAdmin": false,
       "active": true,
       "tokenVersion": 1,
-      "createdAt": "2026-12-04T20:21:55.416Z"
+      "createdAt": "2026-12-04T21:09:43.653Z"
     },
     {
       "id": "u-d7",
       "username": "7",
-      "passwordHash": "e90c6f82304d90736bc42db9184382e3:d0417b00c3efcd8d40003f3583c1af4092e2d3aab2bdf0be0b3a0f6253deaa65fa81e8f0b727b4e1a1e8ba4722c8a6b31831f1bf75c1f5fd04594ae9fdb171a1",
+      "passwordHash": "1a2b023c060982dabf62fa8b9d43c43c:0486b4ba03257ebf22b8ed9d7e6359284c1eaa434ea99ab6c362cc7a51e90fce7113e11340731c4985b597a179e4eee666285fa6cc7c451fdaf6e2348ccdc9c0",
       "name": "Danışman 7",
       "role": "Gayrimenkul Danışmanı",
       "phone": "",
       "avatar": "D7",
       "isAdmin": false,
+      "isSuperAdmin": false,
       "active": true,
       "tokenVersion": 1,
-      "createdAt": "2026-12-04T20:21:55.447Z"
+      "createdAt": "2026-12-04T21:09:43.686Z"
     },
     {
       "id": "u-d8",
       "username": "8",
-      "passwordHash": "5b7e560034fc53c52e0fe193b5727069:094c765be268854f9e8c6f2bd276d59160b5d6b087f4d51c498df509d66977ed9c6936f29e5bfbc11ad8594352eb86d8f90b298e38ff0f022908c4eec6029fe5",
+      "passwordHash": "06f2f594a65e04529e2c02b7ad430abd:2fb6b98057b38508414caf6ebc4990b13aa90ed4db8756db3533c97a420cdc0c95f08e21ab4d2ece36bb8931eca51fa111d4e56cd5efffcfb648df28b996098f",
       "name": "Danışman 8",
       "role": "Gayrimenkul Danışmanı",
       "phone": "",
       "avatar": "D8",
       "isAdmin": false,
+      "isSuperAdmin": false,
       "active": true,
       "tokenVersion": 1,
-      "createdAt": "2026-12-04T20:21:55.479Z"
+      "createdAt": "2026-12-04T21:09:43.717Z"
     }
   ],
+  "sessions": [],
+  "auditLogs": [],
   "notifications": [
     {
       "id": "notif-welcome",
       "sender": "Murat Özcan (Yönetici)",
       "title": "AYSA Gayrimenkul Portföy Sistemi Aktif",
       "message": "Hoş geldiniz! Tüm portföylerinizi, müşteri taleplerinizi ve eşleşmeleri buradan takip edebilirsiniz.",
-      "createdAt": "2026-12-04T20:21:55.479Z"
+      "createdAt": "2026-12-04T21:09:43.717Z"
     }
   ],
   "listings": [],

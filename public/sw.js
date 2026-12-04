@@ -1,10 +1,10 @@
 // AYSA Gayrimenkul Service Worker
-const CACHE_NAME = 'aysa-cache-v5';
+const CACHE_NAME = 'aysa-cache-v6';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
-  '/style.css?v=3.1',
-  '/app.js?v=3.1',
+  '/style.css?v=3.2',
+  '/app.js?v=3.2',
   '/manifest.json',
   '/aysa_logo.png'
 ];

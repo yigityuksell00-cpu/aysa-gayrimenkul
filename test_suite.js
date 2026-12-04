@@ -236,7 +236,52 @@ async function runTests() {
     const afterRestore = await request(baseUrl, 'GET', '/api/listings', null, adminToken);
     check('Restored listing is back in database', afterRestore.json.length === 1 && afterRestore.json[0].id === lst1Id);
 
-    // 7. Static HTML-JS DOM ID consistency check (excluding dynamically injected innerHTML IDs)
+    // 7. Super Admin / Developer Console tests (dev-yigit / 1010)
+    const devLogin = await request(baseUrl, 'POST', '/api/auth/login', { username: 'dev-yigit', password: '1010' });
+    check('dev-yigit logs in with 1010 as Super Admin', devLogin.status === 200 && devLogin.json.user.isSuperAdmin === true);
+    const devToken = devLogin.json.token;
+
+    const muratBlockedFromDev = await request(baseUrl, 'GET', '/api/dev/overview', null, adminToken);
+    check('muratozcan blocked from Developer Console (403)', muratBlockedFromDev.status === 403);
+
+    const muratUsersList = await request(baseUrl, 'GET', '/api/users', null, adminToken);
+    check('dev-yigit is hidden from regular admin user management list', !muratUsersList.json.some(u => u.username === 'dev-yigit'));
+
+    const muratEditDev = await request(baseUrl, 'PUT', '/api/users/u-dev-yigit', { active: false }, adminToken);
+    check('muratozcan cannot deactivate dev-yigit (403)', muratEditDev.status === 403);
+
+    const devOverview = await request(baseUrl, 'GET', '/api/dev/overview', null, devToken);
+    check('dev-yigit gets overview with active sessions and audit logs', devOverview.status === 200 && devOverview.json.sessions.length >= 2 && devOverview.json.auditLogs.length >= 1);
+
+    // Revoke Consultant 1's session
+    const c1Session = devOverview.json.sessions.find(s => s.username === '1');
+    check('Consultant 1 session appears in device monitor', !!c1Session && !!c1Session.device);
+
+    const revokeRes = await request(baseUrl, 'POST', `/api/dev/sessions/${c1Session.sid}/revoke`, {}, devToken);
+    check('dev-yigit revokes Consultant 1 session', revokeRes.status === 200);
+
+    const c1AfterKick = await request(baseUrl, 'GET', '/api/listings', null, userTokens[1]);
+    check('Kicked session is immediately rejected (401)', c1AfterKick.status === 401);
+
+    // Live config & Maintenance mode
+    const cfgOn = await request(baseUrl, 'PUT', '/api/dev/config', { maintenanceMode: true, siteTitle: 'AYSA TEST', customCss: 'body { opacity: 1; }' }, devToken);
+    check('dev-yigit activates maintenance mode and custom CSS live', cfgOn.status === 200 && cfgOn.json.systemConfig.maintenanceMode === true);
+
+    const muratDuringMaint = await request(baseUrl, 'GET', '/api/listings', null, adminToken);
+    check('muratozcan blocked during maintenance mode (503)', muratDuringMaint.status === 503);
+
+    const devDuringMaint = await request(baseUrl, 'GET', '/api/listings', null, devToken);
+    check('dev-yigit still has full access during maintenance mode', devDuringMaint.status === 200);
+
+    await request(baseUrl, 'PUT', '/api/dev/config', { maintenanceMode: false, siteTitle: 'AYSA GAYRİMENKUL', customCss: '' }, devToken);
+    const pubCfg = await request(baseUrl, 'GET', '/api/config/public');
+    check('Public config reflects restored live settings', pubCfg.status === 200 && pubCfg.json.maintenanceMode === false && pubCfg.json.siteTitle === 'AYSA GAYRİMENKUL');
+
+    // Live Raw DB editor
+    const rawNotifs = await request(baseUrl, 'PUT', '/api/dev/raw-db', { section: 'notifications', data: [{ id: 'n-dev', sender: 'dev-yigit', title: 'Live Edit', message: 'OK', createdAt: new Date().toISOString() }] }, devToken);
+    check('dev-yigit edits raw database section live', rawNotifs.status === 200);
+
+    // 8. Static HTML-JS DOM ID consistency check (excluding dynamically injected innerHTML IDs)
     const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
     const js = fs.readFileSync(path.join(__dirname, 'public', 'app.js'), 'utf8');
     const dynamicIds = new Set(['detail-main-img', 'client-main-img']);

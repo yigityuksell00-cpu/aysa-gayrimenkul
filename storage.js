@@ -5,7 +5,7 @@ const { Pool } = require('pg');
 
 const ALLOWED_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
 
-function createStorage({ dataDir, buildDefaultDB }) {
+function createStorage({ dataDir, buildDefaultDB, onNormalizeDB }) {
   const uploadsDir = path.join(dataDir, 'uploads');
   const backupsDir = path.join(dataDir, 'backups');
   const dbPath = path.join(dataDir, 'database.json');
@@ -68,6 +68,9 @@ function createStorage({ dataDir, buildDefaultDB }) {
     if (parsed.adminCredentials) {
       delete parsed.adminCredentials;
       changed = true;
+    }
+    if (typeof onNormalizeDB === 'function') {
+      if (onNormalizeDB(parsed)) changed = true;
     }
     return { db: parsed, changed };
   }

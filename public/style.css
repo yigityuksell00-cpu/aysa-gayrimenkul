@@ -2007,3 +2007,60 @@ body {
   font-size: 0.82rem;
   line-height: 1.5;
 }
+
+/* ===================================================
+   DEVELOPER & SUPER ADMIN CONSOLE (dev-yigit)
+=================================================== */
+.global-system-banner {
+  background: linear-gradient(90deg, #1b75bb, #0ea5e9);
+  color: #ffffff;
+  text-align: center;
+  padding: 7px 14px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.dev-tab-btn.active {
+  background: linear-gradient(135deg, #7c3aed, #2563eb);
+}
+
+.dev-banner {
+  background: linear-gradient(135deg, #312e81 0%, #1e1b4b 100%);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  padding: 22px;
+  border-radius: var(--radius-lg);
+  margin-bottom: 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.dev-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 18px;
+}
+
+.dev-card h3 {
+  font-size: 1.05rem;
+  color: #fff;
+  font-weight: 700;
+}
+
+.dev-toggles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.dev-code-editor {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  background: #0b0d10;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+}
