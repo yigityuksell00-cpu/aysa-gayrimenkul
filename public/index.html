@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=3.2">
+  <link rel="stylesheet" href="/style.css?v=3.3">
   <style id="dev-custom-css"></style>
 </head>
 <body>
@@ -294,6 +294,64 @@
 
         <!-- System Metrics -->
         <div class="stats-grid" id="dev-metrics-grid"></div>
+
+        <!-- Live AI Assistant & Customer Request Hub -->
+        <div class="dev-card dev-ai-card" style="margin-bottom: 24px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+              <h3>🤖 Canlı AI Asistanı & Müşteri İsteği Merkezi</h3>
+              <p style="font-size: 0.82rem; color: #94a3b8; margin-top: 2px;">
+                Renk, yazı, banner, tasarım/CSS ve örnek veri değişikliklerini anında uygulayın; kod gerektirenleri kuyruğa alın.
+              </p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span id="dev-gemini-status-pill" class="status-pill passive">⚪ Key Bekleniyor</span>
+              <button type="button" class="btn-secondary-outline" style="padding: 5px 10px; font-size: 0.78rem;" onclick="toggleGeminiKeyBox()">🔑 API Key</button>
+            </div>
+          </div>
+
+          <!-- Collapsible Gemini Key Box -->
+          <div id="dev-gemini-key-box" style="display: none; margin-top: 12px; background: #0b0d10; border: 1px solid #334155; border-radius: 10px; padding: 12px;">
+            <label style="font-size: 0.8rem; color: #cbd5e1; display: block; margin-bottom: 6px;">
+              Google AI Studio Gemini API Key (İsterseniz Render Environment'a <code>GEMINI_API_KEY</code> olarak da ekleyebilirsiniz):
+            </label>
+            <div style="display: flex; gap: 8px;">
+              <input type="password" class="form-input" id="dev-gemini-key-input" placeholder="AIzaSy..." autocomplete="off">
+              <button type="button" class="btn-primary" style="padding: 8px 14px; font-size: 0.84rem;" onclick="saveGeminiKey()">Kaydet</button>
+            </div>
+          </div>
+
+          <div class="chip-group" style="margin-top: 12px;">
+            <div class="chip-item" onclick="fillAiPrompt('Tema rengini koyu altın (#d97706) yap ve kart fiyatlarını daha belirgin ve büyük göster')">🎨 Altın Tema & Büyük Fiyat</div>
+            <div class="chip-item" onclick="fillAiPrompt('Üstte dikkat çekici şekilde: Balıkesir Altıeylül Fırsatları Güncellendi duyurusu çıkar')">📢 Duyuru Bannerı</div>
+            <div class="chip-item" onclick="fillAiPrompt('Mavi ana temaya geri dön ve üst duyuruyu kaldır')">🔄 Varsayılana Dön</div>
+            <div class="chip-item" onclick="fillAiPrompt('Müşteriye göstermek için 2 tane Altıeylül örnek arsa ve daire ilanı ekle')">🏠 2 Örnek İlan Ekle</div>
+          </div>
+
+          <textarea class="form-textarea" id="dev-ai-prompt" rows="3" style="margin-top: 10px;" placeholder="Örn: 'İlan kartlarının köşelerini yuvarlat ve fiyatları yeşil yap' veya 'Harita entegrasyonu eklensin'..."></textarea>
+
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px;">
+            <button type="button" id="btn-dev-ai-run" class="btn-primary" onclick="runDevAiAssist()">
+              ✨ AI ile Anında Uygula / Analiz Et
+            </button>
+            <button type="button" class="btn-secondary-outline" onclick="addDevRequestManual()">
+              📝 Sadece Talep Kuyruğuna Kaydet
+            </button>
+          </div>
+
+          <div id="dev-ai-response-box" class="dev-ai-response" style="display: none;"></div>
+
+          <!-- Pending Code / Customer Requests Queue -->
+          <div style="margin-top: 18px; border-top: 1px solid #2e3540; padding-top: 14px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+              <strong style="color: #fff; font-size: 0.92rem;">📋 Geliştirme & Müşteri Talep Kuyruğu</strong>
+              <button type="button" class="btn-secondary-outline" style="padding: 5px 12px; font-size: 0.78rem;" onclick="copyPendingDevRequests()">
+                📋 Bekleyenleri Antigravity İçin Kopyala
+              </button>
+            </div>
+            <div id="dev-requests-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          </div>
+        </div>
 
         <!-- Active Users & Devices -->
         <div class="section-header">
@@ -787,6 +845,6 @@
   <!-- PRINT CONTAINER -->
   <div id="print-container"></div>
 
-  <script src="/app.js?v=3.2"></script>
+  <script src="/app.js?v=3.3"></script>
 </body>
 </html>

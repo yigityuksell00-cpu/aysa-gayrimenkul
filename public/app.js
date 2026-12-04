@@ -2083,6 +2083,20 @@ async function loadDevOverview() {
       document.getElementById('dev-cfg-css').value = cfg.customCss || '';
     }
 
+    // Gemini Key Status & Dev Requests Queue
+    const gemPill = document.getElementById('dev-gemini-status-pill');
+    if (gemPill) {
+      if (data.hasGeminiKey) {
+        gemPill.className = 'status-pill active';
+        gemPill.innerText = data.geminiSource === 'env' ? '🟢 Gemini Bağlı (Render Env)' : '🟢 Gemini Bağlı (Panel)';
+      } else {
+        gemPill.className = 'status-pill passive';
+        gemPill.innerText = '⚪ Gemini Key Bekleniyor';
+      }
+    }
+    state.devRequests = data.devRequests || [];
+    renderDevRequests(state.devRequests);
+
     // Audit Logs
     const auditBody = document.getElementById('dev-audit-tbody');
     if (auditBody) {
@@ -2206,4 +2220,177 @@ async function clearDevAuditLogs() {
       loadDevOverview();
     }
   } catch {}
+}
+
+// --- LIVE AI ASSISTANT & DEV REQUESTS QUEUE ---
+function toggleGeminiKeyBox() {
+  const box = document.getElementById('dev-gemini-key-box');
+  if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+}
+
+async function saveGeminiKey() {
+  const input = document.getElementById('dev-gemini-key-input');
+  const apiKey = input ? input.value.trim() : '';
+  try {
+    const res = await apiFetch('/api/dev/gemini-key', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      if (input) input.value = '';
+      document.getElementById('dev-gemini-key-box').style.display = 'none';
+      showToast('Kaydedildi', apiKey ? 'Gemini API Key güvenli şekilde kaydedildi.' : 'Gemini API Key kaldırıldı.', '🔑');
+      loadDevOverview();
+    }
+  } catch {}
+}
+
+function fillAiPrompt(text) {
+  const el = document.getElementById('dev-ai-prompt');
+  if (el) el.value = text;
+}
+
+async function runDevAiAssist() {
+  const promptEl = document.getElementById('dev-ai-prompt');
+  const respBox = document.getElementById('dev-ai-response-box');
+  const btn = document.getElementById('btn-dev-ai-run');
+  const prompt = promptEl ? promptEl.value.trim() : '';
+  if (!prompt) {
+    showToast('Uyarı', 'Lütfen yapmak istediğiniz değişikliği yazın.', '⚠️');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerText = '⏳ AI Çalışıyor...';
+  if (respBox) respBox.style.display = 'none';
+
+  try {
+    const res = await apiFetch('/api/dev/ai-assist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (respBox) {
+        respBox.style.display = 'block';
+        respBox.innerText = '⚠️ ' + (data.error || 'AI isteği başarısız oldu.');
+      }
+      return;
+    }
+
+    if (data.systemConfig) applySystemConfig(data.systemConfig);
+    if (data.devRequests) {
+      state.devRequests = data.devRequests;
+      renderDevRequests(state.devRequests);
+    }
+
+    if (respBox) {
+      respBox.style.display = 'block';
+      const tags = (data.appliedChanges && data.appliedChanges.length > 0)
+        ? `<div style="margin-top: 6px; font-size: 0.78rem; color: #38bdf8;">Uygulananlar: ${escapeHtml(data.appliedChanges.join(', '))}</div>`
+        : '';
+      respBox.innerHTML = `<strong>🤖 Asistan:</strong> ${escapeHtml(data.reply)}${tags}`;
+    }
+
+    await Promise.all([loadListings(), loadStats(), loadDevOverview()]);
+    showToast('AI İşlemi Tamam', data.reply.slice(0, 70), '✨');
+  } catch {
+    showToast('Hata', 'AI isteği sırasında bağlantı hatası oluştu.', '⚠️');
+  } finally {
+    btn.disabled = false;
+    btn.innerText = '✨ AI ile Anında Uygula / Analiz Et';
+  }
+}
+
+async function addDevRequestManual() {
+  const promptEl = document.getElementById('dev-ai-prompt');
+  const text = promptEl ? promptEl.value.trim() : '';
+  if (!text) {
+    showToast('Uyarı', 'Kaydedilecek talebi yazın.', '⚠️');
+    return;
+  }
+  try {
+    const res = await apiFetch('/api/dev/requests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      promptEl.value = '';
+      state.devRequests = data.devRequests;
+      renderDevRequests(state.devRequests);
+      showToast('Kuyruğa Eklendi', 'Geliştirme talebi kaydedildi.', '📝');
+    }
+  } catch {}
+}
+
+function renderDevRequests(list) {
+  const container = document.getElementById('dev-requests-list');
+  if (!container) return;
+  if (!list || list.length === 0) {
+    container.innerHTML = '<div style="color: #64748b; font-size: 0.84rem; padding: 8px 0;">Henüz bekleyen geliştirme veya müşteri talebi yok.</div>';
+    return;
+  }
+
+  container.innerHTML = list.map(r => `
+    <div class="dev-req-item ${r.status === 'done' ? 'done' : ''}">
+      <div style="flex: 1; min-width: 220px;">
+        <div style="color: #fff; font-weight: 600; font-size: 0.88rem; ${r.status === 'done' ? 'text-decoration: line-through;' : ''}">
+          ${escapeHtml(r.text)}
+        </div>
+        <div style="font-size: 0.74rem; color: #94a3b8; margin-top: 2px;">
+          ${new Date(r.createdAt).toLocaleString('tr-TR')} ${r.aiSummary ? '• ' + escapeHtml(r.aiSummary) : ''}
+        </div>
+      </div>
+      <div style="display: flex; gap: 6px; align-items: center;">
+        <span class="status-pill ${r.status === 'done' ? 'active' : 'passive'}">${r.status === 'done' ? 'Yapıldı' : 'Bekliyor'}</span>
+        <button type="button" class="btn-secondary-outline" style="padding: 4px 8px; font-size: 0.74rem;" onclick="toggleDevRequestStatus('${escapeHtml(r.id)}', '${r.status === 'done' ? 'pending' : 'done'}')">
+          ${r.status === 'done' ? '↩️ Aç' : '✓ Yapıldı'}
+        </button>
+        <button type="button" class="icon-btn" style="width: 28px; height: 28px; color: #ef4444;" onclick="deleteDevRequest('${escapeHtml(r.id)}')">🗑️</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function toggleDevRequestStatus(id, status) {
+  try {
+    const res = await apiFetch(`/api/dev/requests/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      state.devRequests = data.devRequests;
+      renderDevRequests(state.devRequests);
+    }
+  } catch {}
+}
+
+async function deleteDevRequest(id) {
+  try {
+    const res = await apiFetch(`/api/dev/requests/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      state.devRequests = data.devRequests;
+      renderDevRequests(state.devRequests);
+    }
+  } catch {}
+}
+
+function copyPendingDevRequests() {
+  const pending = (state.devRequests || []).filter(r => r.status !== 'done');
+  if (pending.length === 0) {
+    showToast('Bilgi', 'Bekleyen talep bulunmuyor.', 'ℹ️');
+    return;
+  }
+  const text = 'AYSA Gayrimenkul - Canlı Panelden Toplanan Geliştirme Talepleri:\n\n' +
+    pending.map((r, i) => `${i + 1}. ${r.text}`).join('\n') +
+    '\n\nLütfen bu maddeleri sırayla projeye uygula ve test et.';
+  copyTextToClipboard(text);
 }

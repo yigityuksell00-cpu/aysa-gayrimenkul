@@ -179,6 +179,7 @@ function buildDefaultDB() {
     users: buildDefaultUsers(),
     sessions: [],
     auditLogs: [],
+    devRequests: [],
     notifications: [
       {
         id: 'notif-welcome',
@@ -213,6 +214,10 @@ function onNormalizeDB(parsed) {
   }
   if (!Array.isArray(parsed.auditLogs)) {
     parsed.auditLogs = [];
+    changed = true;
+  }
+  if (!Array.isArray(parsed.devRequests)) {
+    parsed.devRequests = [];
     changed = true;
   }
   const hasDevYigit = (parsed.users || []).some(
@@ -1404,6 +1409,7 @@ app.post('/api/admin/backup-restore', requireAuth, requireAdmin, async (req, res
     users: bundle.database.users,
     sessions: req.db.sessions || [],
     auditLogs: req.db.auditLogs || [],
+    devRequests: Array.isArray(bundle.database.devRequests) ? bundle.database.devRequests : (req.db.devRequests || []),
     notifications: Array.isArray(bundle.database.notifications) ? bundle.database.notifications : [],
     listings: bundle.database.listings,
     demands: Array.isArray(bundle.database.demands) ? bundle.database.demands : []
@@ -1460,7 +1466,10 @@ app.get('/api/dev/overview', requireAuth, requireSuperAdmin, async (req, res) =>
     },
     systemConfig: db.systemConfig || buildDefaultSystemConfig(),
     sessions,
-    auditLogs: (db.auditLogs || []).slice(0, 80)
+    auditLogs: (db.auditLogs || []).slice(0, 80),
+    devRequests: db.devRequests || [],
+    hasGeminiKey: !!(process.env.GEMINI_API_KEY || (db.meta && db.meta.geminiApiKey)),
+    geminiSource: process.env.GEMINI_API_KEY ? 'env' : ((db.meta && db.meta.geminiApiKey) ? 'panel' : 'none')
   });
 });
 
@@ -1564,6 +1573,273 @@ app.delete('/api/dev/audit', requireAuth, requireSuperAdmin, async (req, res) =>
   db.auditLogs = [];
   await writeDB(db);
   res.json({ success: true });
+});
+
+// Save / Clear Gemini API Key from Panel (fallback when not set via Render ENV)
+app.put('/api/dev/gemini-key', requireAuth, requireSuperAdmin, async (req, res) => {
+  const db = req.db;
+  const apiKey = req.body && req.body.apiKey ? String(req.body.apiKey).trim() : '';
+  db.meta = db.meta || {};
+  if (!apiKey) {
+    delete db.meta.geminiApiKey;
+  } else {
+    db.meta.geminiApiKey = apiKey;
+  }
+  appendAuditLog(db, {
+    user: req.user,
+    action: apiKey ? 'Gemini API Key Kaydedildi' : 'Gemini API Key Silindi',
+    detail: '',
+    ip: getClientIp(req),
+    device: parseUserAgent(req.headers['user-agent'])
+  });
+  await writeDB(db);
+  res.json({
+    success: true,
+    hasGeminiKey: !!(process.env.GEMINI_API_KEY || (db.meta && db.meta.geminiApiKey)),
+    geminiSource: process.env.GEMINI_API_KEY ? 'env' : ((db.meta && db.meta.geminiApiKey) ? 'panel' : 'none')
+  });
+});
+
+// Dev Requests Queue CRUD
+app.post('/api/dev/requests', requireAuth, requireSuperAdmin, async (req, res) => {
+  const text = req.body && req.body.text ? String(req.body.text).trim() : '';
+  if (!text) return res.status(400).json({ error: 'Talep metni boş olamaz.' });
+
+  const db = req.db;
+  db.devRequests = db.devRequests || [];
+  const item = {
+    id: 'req-' + Date.now(),
+    text,
+    category: req.body.category || 'code',
+    status: 'pending',
+    aiSummary: req.body.aiSummary || '',
+    createdBy: req.user.name,
+    createdAt: new Date().toISOString()
+  };
+  db.devRequests.unshift(item);
+  await writeDB(db);
+  res.status(201).json({ success: true, item, devRequests: db.devRequests });
+});
+
+app.put('/api/dev/requests/:id', requireAuth, requireSuperAdmin, async (req, res) => {
+  const db = req.db;
+  db.devRequests = db.devRequests || [];
+  const idx = db.devRequests.findIndex((r) => r.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Talep bulunamadı.' });
+
+  if (req.body.status && ['pending', 'done'].includes(req.body.status)) {
+    db.devRequests[idx].status = req.body.status;
+  }
+  if (req.body.text && String(req.body.text).trim()) {
+    db.devRequests[idx].text = String(req.body.text).trim();
+  }
+  db.devRequests[idx].updatedAt = new Date().toISOString();
+  await writeDB(db);
+  res.json({ success: true, devRequests: db.devRequests });
+});
+
+app.delete('/api/dev/requests/:id', requireAuth, requireSuperAdmin, async (req, res) => {
+  const db = req.db;
+  db.devRequests = (db.devRequests || []).filter((r) => r.id !== req.params.id);
+  await writeDB(db);
+  res.json({ success: true, devRequests: db.devRequests });
+});
+
+// Live AI Assistant Endpoint (Gemini API)
+app.post('/api/dev/ai-assist', requireAuth, requireSuperAdmin, async (req, res) => {
+  const promptText = req.body && req.body.prompt ? String(req.body.prompt).trim() : '';
+  if (!promptText) return res.status(400).json({ error: 'Lütfen yapmak istediğiniz değişikliği yazın.' });
+
+  const db = req.db;
+  const apiKey = process.env.GEMINI_API_KEY || (db.meta && db.meta.geminiApiKey) || '';
+
+  if (!apiKey) {
+    // Graceful fallback without Gemini API key: queue as request
+    db.devRequests = db.devRequests || [];
+    const queued = {
+      id: 'req-' + Date.now(),
+      text: promptText,
+      category: 'code',
+      status: 'pending',
+      aiSummary: 'Gemini API Key tanımlı olmadığı için geliştirme kuyruğuna kaydedildi.',
+      createdBy: req.user.name,
+      createdAt: new Date().toISOString()
+    };
+    db.devRequests.unshift(queued);
+    await writeDB(db);
+    return res.json({
+      success: true,
+      mode: 'queued_no_key',
+      reply: 'Gemini API Key henüz bağlı değil. İsteğiniz "Geliştirme Talep Kuyruğu"na kaydedildi! Anlık AI uygulaması için yukarıdan Gemini API Key bağlayabilirsiniz.',
+      appliedChanges: [],
+      devRequests: db.devRequests
+    });
+  }
+
+  const curCfg = db.systemConfig || buildDefaultSystemConfig();
+  const sysInstruction = `Sen AYSA Gayrimenkul uygulamasının canlı yönetim asistanısın. Yönetici (Yiğit Yüksel) müşterinin yanında senden anlık değişiklikler isteyecek.
+
+Mevcut systemConfig:
+${JSON.stringify({
+    siteTitle: curCfg.siteTitle,
+    siteSubtitle: curCfg.siteSubtitle,
+    primaryColor: curCfg.primaryColor,
+    maintenanceMode: curCfg.maintenanceMode,
+    watermarkEnabled: curCfg.watermarkEnabled,
+    clientShareEnabled: curCfg.clientShareEnabled,
+    globalBannerText: curCfg.globalBannerText
+  }, null, 2)}
+
+Mevcut özel CSS:
+${curCfg.customCss || '(boş)'}
+
+Sayfadaki ana CSS seçicileri:
+body, .top-header, .brand-logo, .nav-tabs-wrapper, .tab-btn, .property-card, .card-price, .card-title, .card-location, .badge-tag, .btn-primary, .fab-btn, .demand-card, .murat-abi-banner
+
+Görevin:
+1) İstek sadece renk, yazı, başlık, üst duyuru banner'ı, tema, kart görünümü/CSS, bakım modu, filigran, müşteri paylaşım ayarı veya örnek/test ilanı/talebi ekleme-düzenleme gibi canlı yapılabilecek bir şeyse "mode": "apply_live" seç ve değişiklikleri üret.
+2) İstek yeni sayfa, harita entegrasyonu, Excel import, yeni backend özelliği gibi kaynak kod dosyası değişikliği gerektiriyorsa "mode": "queue_code_task" seç, nedenini kısaca açıkla ve "codeTaskTitle" doldur (kuyruğa kaydedilecek).
+
+Yalnızca geçerli JSON döndür:
+{
+  "mode": "apply_live" | "queue_code_task" | "answer_only",
+  "reply": "Türkçe kısa ve net özet",
+  "configPatch": { "siteTitle"?: string, "siteSubtitle"?: string, "primaryColor"?: "#hex", "maintenanceMode"?: boolean, "watermarkEnabled"?: boolean, "clientShareEnabled"?: boolean, "globalBannerText"?: string },
+  "appendCustomCss"?: string,
+  "replaceCustomCss"?: string,
+  "addListings"?: [{ "title": string, "type": "Konut"|"Arsa"|"Tarla"|"Ticari", "status": "Satılık"|"Kiralık", "price": number, "m2": number, "rooms"?: string, "floor"?: string, "district": string, "neighborhood": string, "ada"?: string, "parsel"?: string }],
+  "codeTaskTitle"?: string
+}`;
+
+  try {
+    const geminiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: sysInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: promptText }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.3
+          }
+        })
+      }
+    );
+
+    const geminiJson = await geminiRes.json();
+    if (!geminiRes.ok) {
+      const errMsg = (geminiJson && geminiJson.error && geminiJson.error.message) || `HTTP ${geminiRes.status}`;
+      return res.status(400).json({ error: `Gemini API hatası: ${errMsg}` });
+    }
+
+    const rawText =
+      geminiJson &&
+      geminiJson.candidates &&
+      geminiJson.candidates[0] &&
+      geminiJson.candidates[0].content &&
+      geminiJson.candidates[0].content.parts &&
+      geminiJson.candidates[0].content.parts[0] &&
+      geminiJson.candidates[0].content.parts[0].text;
+
+    if (!rawText) {
+      return res.status(500).json({ error: 'Gemini boş yanıt döndürdü.' });
+    }
+
+    const parsed = JSON.parse(rawText);
+    const appliedChanges = [];
+
+    if (parsed.configPatch && typeof parsed.configPatch === 'object') {
+      const allowed = ['siteTitle', 'siteSubtitle', 'primaryColor', 'maintenanceMode', 'watermarkEnabled', 'clientShareEnabled', 'globalBannerText'];
+      for (const k of allowed) {
+        if (parsed.configPatch[k] !== undefined) {
+          curCfg[k] = parsed.configPatch[k];
+          appliedChanges.push(k);
+        }
+      }
+    }
+
+    if (typeof parsed.replaceCustomCss === 'string') {
+      curCfg.customCss = parsed.replaceCustomCss;
+      appliedChanges.push('customCss');
+    } else if (typeof parsed.appendCustomCss === 'string' && parsed.appendCustomCss.trim()) {
+      curCfg.customCss = [curCfg.customCss || '', parsed.appendCustomCss.trim()].filter(Boolean).join('\n');
+      appliedChanges.push('customCss');
+    }
+
+    db.systemConfig = curCfg;
+
+    if (Array.isArray(parsed.addListings) && parsed.addListings.length > 0) {
+      db.listings = db.listings || [];
+      let maxSira = db.listings.reduce((m, l) => Math.max(m, Number(l.sira) || 0), 0);
+      for (const item of parsed.addListings.slice(0, 5)) {
+        maxSira += 1;
+        db.listings.unshift({
+          id: 'lst-' + Date.now() + '-' + Math.round(Math.random() * 1e3),
+          sira: maxSira,
+          title: String(item.title || 'Örnek Portföy').trim(),
+          type: item.type || 'Konut',
+          status: item.status || 'Satılık',
+          price: Number(item.price) || 1000000,
+          m2: Number(item.m2) || 100,
+          rooms: item.rooms || '-',
+          floor: item.floor || '-',
+          city: 'Balıkesir',
+          district: item.district || 'Altıeylül',
+          neighborhood: item.neighborhood || 'Merkez',
+          ada: item.ada || '',
+          parsel: item.parsel || '',
+          consultantId: req.user.id,
+          consultantName: req.user.name,
+          consultantPhone: req.user.phone || '',
+          createdByUserId: req.user.id,
+          createdByUsername: req.user.username,
+          createdByName: req.user.name,
+          features: [],
+          internalNotes: 'AI Asistanı ile eklendi',
+          photos: [],
+          createdAt: new Date().toISOString()
+        });
+      }
+      appliedChanges.push(`${parsed.addListings.length} İlan Eklendi`);
+    }
+
+    db.devRequests = db.devRequests || [];
+    if (parsed.mode === 'queue_code_task') {
+      db.devRequests.unshift({
+        id: 'req-' + Date.now(),
+        text: parsed.codeTaskTitle || promptText,
+        category: 'code',
+        status: 'pending',
+        aiSummary: parsed.reply || '',
+        createdBy: req.user.name,
+        createdAt: new Date().toISOString()
+      });
+      appliedChanges.push('Talep Kuyruğuna Eklendi');
+    }
+
+    appendAuditLog(db, {
+      user: req.user,
+      action: 'AI Asistan Kullanıldı',
+      detail: `${promptText.slice(0, 60)} (${parsed.mode})`,
+      ip: getClientIp(req),
+      device: parseUserAgent(req.headers['user-agent'])
+    });
+    await writeDB(db);
+
+    res.json({
+      success: true,
+      mode: parsed.mode || 'answer_only',
+      reply: parsed.reply || 'İşlem tamamlandı.',
+      appliedChanges,
+      systemConfig: db.systemConfig,
+      devRequests: db.devRequests
+    });
+  } catch (err) {
+    console.error('AI assist error:', err);
+    res.status(500).json({ error: 'AI isteği işlenirken hata oluştu: ' + err.message });
+  }
 });
 
 app.use('/api', (req, res) => {

@@ -281,6 +281,26 @@ async function runTests() {
     const rawNotifs = await request(baseUrl, 'PUT', '/api/dev/raw-db', { section: 'notifications', data: [{ id: 'n-dev', sender: 'dev-yigit', title: 'Live Edit', message: 'OK', createdAt: new Date().toISOString() }] }, devToken);
     check('dev-yigit edits raw database section live', rawNotifs.status === 200);
 
+    // Dev AI Assistant & Requests Queue
+    const muratAiBlocked = await request(baseUrl, 'POST', '/api/dev/ai-assist', { prompt: 'test' }, adminToken);
+    check('muratozcan blocked from dev AI assistant (403)', muratAiBlocked.status === 403);
+
+    const aiFallback = await request(baseUrl, 'POST', '/api/dev/ai-assist', { prompt: 'Harita özelliği eklensin' }, devToken);
+    check('AI assistant queues request gracefully when no Gemini key is set', aiFallback.status === 200 && aiFallback.json.mode === 'queued_no_key' && aiFallback.json.devRequests.length === 1);
+
+    const reqId = aiFallback.json.devRequests[0].id;
+    const reqDone = await request(baseUrl, 'PUT', `/api/dev/requests/${reqId}`, { status: 'done' }, devToken);
+    check('dev-yigit marks dev request as done', reqDone.status === 200 && reqDone.json.devRequests[0].status === 'done');
+
+    const saveGemKey = await request(baseUrl, 'PUT', '/api/dev/gemini-key', { apiKey: 'AIza-dummy-test-key' }, devToken);
+    check('dev-yigit saves Gemini API key securely', saveGemKey.status === 200 && saveGemKey.json.hasGeminiKey === true);
+
+    const ovWithKey = await request(baseUrl, 'GET', '/api/dev/overview', null, devToken);
+    check('Overview confirms Gemini key exists without exposing raw secret', ovWithKey.json.hasGeminiKey === true && !JSON.stringify(ovWithKey.json).includes('AIza-dummy-test-key'));
+
+    await request(baseUrl, 'PUT', '/api/dev/gemini-key', { apiKey: '' }, devToken);
+    await request(baseUrl, 'DELETE', `/api/dev/requests/${reqId}`, null, devToken);
+
     // 8. Static HTML-JS DOM ID consistency check (excluding dynamically injected innerHTML IDs)
     const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
     const js = fs.readFileSync(path.join(__dirname, 'public', 'app.js'), 'utf8');

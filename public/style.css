@@ -2064,3 +2064,35 @@ body {
   color: #e2e8f0;
   border: 1px solid #334155;
 }
+
+.dev-ai-card {
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.75) 0%, var(--bg-card) 100%);
+}
+
+.dev-ai-response {
+  margin-top: 12px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #a7f3d0;
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.dev-req-item {
+  background: #111316;
+  border: 1px solid #2e3540;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dev-req-item.done {
+  opacity: 0.6;
+}
