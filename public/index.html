@@ -16,7 +16,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=3.5">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <link rel="stylesheet" href="/style.css?v=3.6">
   <style id="dev-custom-css"></style>
 </head>
 <body>
@@ -183,11 +185,21 @@
 
       <!-- TAB 1: İLAN HAVUZU -->
       <section id="view-havuz">
-        <div class="section-header">
+        <div class="section-header" style="flex-wrap: wrap; gap: 10px;">
           <div class="section-title" id="feed-header-title">Portföy Listesi</div>
-          <div style="font-size: 0.84rem; color: #94a3b8;" id="filtered-stats-label">Yükleniyor...</div>
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <span style="font-size: 0.84rem; color: #94a3b8;" id="filtered-stats-label">Yükleniyor...</span>
+            <div class="view-mode-switch">
+              <button type="button" class="view-mode-btn active" id="view-mode-list" onclick="setHavuzViewMode('list')">📋 Liste</button>
+              <button type="button" class="view-mode-btn" id="view-mode-map" onclick="setHavuzViewMode('map')">🗺️ Harita</button>
+            </div>
+          </div>
         </div>
         <div class="listings-grid" id="listings-grid"></div>
+        <div id="havuz-map-wrapper" style="display: none;">
+          <div id="havuz-map" class="aysa-map-box" style="height: 520px;"></div>
+          <div id="havuz-map-hint" class="map-hint-bar"></div>
+        </div>
       </section>
 
       <!-- TAB 2: MÜŞTERİ TALEPLERİ -->
@@ -661,24 +673,30 @@
               <label>Fiyat (TL) *</label>
               <input type="text" inputmode="numeric" class="form-input" id="lf-price" placeholder="Örn: 2.300.000" oninput="formatMoneyInput(this)" required>
             </div>
-            <div class="form-group">
+            <div class="form-group" id="lf-m2-land-group" style="display: none;">
               <label>Alan (m²) *</label>
-              <input type="number" class="form-input" id="lf-m2" placeholder="Örn: 110" min="1" required>
+              <input type="number" class="form-input" id="lf-m2" placeholder="Örn: 545" min="1">
+            </div>
+            <div class="form-group" id="lf-m2-netbrut-group">
+              <label>Net / Brüt m² *</label>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                <input type="number" class="form-input" id="lf-m2-net" placeholder="Net m²" min="1">
+                <input type="number" class="form-input" id="lf-m2-brut" placeholder="Brüt m²" min="1">
+              </div>
             </div>
           </div>
 
-          <div class="form-row" id="lf-rooms-floor-row">
+          <div id="lf-rooms-floor-row" style="display: flex; flex-direction: column; gap: 12px;">
             <div class="form-group">
-              <label>Oda Sayısı</label>
-              <select class="form-select" id="lf-rooms">
-                <option value="-">Belirtilmedi</option>
-                <option value="1+0">1+0</option>
-                <option value="1+1">1+1</option>
-                <option value="2+1" selected>2+1</option>
-                <option value="3+1">3+1</option>
-                <option value="4+1">4+1</option>
-                <option value="5+1 ve üzeri">5+1 ve üzeri</option>
-              </select>
+              <label>Oda Sayısı (Birden fazla seçilebilir)</label>
+              <div class="multi-room-chips" id="lf-rooms-chips">
+                <button type="button" class="room-chip" data-room="1+0" onclick="toggleRoomChip('lf', '1+0', this)">1+0</button>
+                <button type="button" class="room-chip" data-room="1+1" onclick="toggleRoomChip('lf', '1+1', this)">1+1</button>
+                <button type="button" class="room-chip active" data-room="2+1" onclick="toggleRoomChip('lf', '2+1', this)">2+1</button>
+                <button type="button" class="room-chip" data-room="3+1" onclick="toggleRoomChip('lf', '3+1', this)">3+1</button>
+                <button type="button" class="room-chip" data-room="4+1" onclick="toggleRoomChip('lf', '4+1', this)">4+1</button>
+                <button type="button" class="room-chip" data-room="5+1 ve üzeri" onclick="toggleRoomChip('lf', '5+1 ve üzeri', this)">5+1 ve üzeri</button>
+              </div>
             </div>
             <div class="form-group">
               <label>Bulunduğu Kat</label>
@@ -698,19 +716,42 @@
           </div>
 
           <div class="parsel-box-highlight">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <strong style="color: var(--primary-light); font-size: 0.85rem;">📐 Tapu Bilgileri (İsteğe Bağlı)</strong>
-              <a href="https://parselsorgu.tkgm.gov.tr/" target="_blank" style="font-size: 0.78rem; color: var(--primary-light); text-decoration: none;">🔍 TKGM Parsel Sorgu →</a>
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+              <strong style="color: var(--primary-light); font-size: 0.85rem;">📐 Tapu & TKGM Parsel Eşleştirme</strong>
+              <a href="https://parselsorgu.tkgm.gov.tr/" target="_blank" style="font-size: 0.76rem; color: #94a3b8; text-decoration: none;">Resmi TKGM Sitesi ↗</a>
             </div>
             <div class="form-row">
               <div class="form-group">
                 <label>Ada No</label>
-                <input type="text" class="form-input" id="lf-ada" placeholder="Örn: 244">
+                <input type="text" class="form-input" id="lf-ada" placeholder="Örn: 113">
               </div>
               <div class="form-group">
                 <label>Parsel No</label>
-                <input type="text" class="form-input" id="lf-parsel" placeholder="Örn: 18">
+                <input type="text" class="form-input" id="lf-parsel" placeholder="Örn: 5">
               </div>
+            </div>
+            <button type="button" id="btn-tkgm-lookup" class="parsel-btn-tkgm" onclick="lookupTkgmInForm()">
+              🔍 TKGM'den Eşleştir & Haritada Göster
+            </button>
+            <div id="lf-tkgm-result" class="tkgm-result-badge" style="display: none;"></div>
+          </div>
+
+          <!-- Konum & Harita Seçimi -->
+          <div class="map-picker-section">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+              <label style="font-size: 0.86rem; font-weight: 700; color: #fff;">📍 Konum & Harita</label>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button type="button" class="btn-secondary-outline" style="padding: 5px 10px; font-size: 0.76rem;" onclick="useMyLocationForListing()">📍 Konumumu Al</button>
+                <button type="button" class="btn-secondary-outline" style="padding: 5px 10px; font-size: 0.76rem;" onclick="clearListingLocation()">🧹 Temizle</button>
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 8px;">
+              <input type="text" class="form-input" id="lf-coords-input" placeholder="Google Maps linki veya koordinat (39.659, 27.951)" style="font-size: 0.82rem;">
+              <button type="button" class="btn-secondary-outline" style="white-space: nowrap; font-size: 0.8rem;" onclick="applyManualCoords()">Konuma Git</button>
+            </div>
+            <div id="lf-map" class="aysa-map-box" style="height: 230px; margin-top: 10px;"></div>
+            <div id="lf-location-status" style="font-size: 0.78rem; color: #94a3b8; margin-top: 6px;">
+              Haritaya dokunarak konum işaretleyebilir veya Ada/Parsel girip TKGM'den çekebilirsiniz.
             </div>
           </div>
 
@@ -787,7 +828,7 @@
           <div class="form-row">
             <div class="form-group">
               <label>Aranan Tür</label>
-              <select class="form-select" id="df-type">
+              <select class="form-select" id="df-type" onchange="handleDemandTypeChange()">
                 <option value="Arsa" selected>Arsa / Tarla</option>
                 <option value="Konut">Konut (Daire / Villa)</option>
                 <option value="Ticari">İş Yeri / Dükkan</option>
@@ -808,25 +849,21 @@
               <input type="text" class="form-input" id="df-district" value="Altıeylül" required>
             </div>
             <div class="form-group">
-              <label>Oda Tercihi</label>
-              <select class="form-select" id="df-rooms">
-                <option value="-">Fark Etmez</option>
-                <option value="1+1">1+1</option>
-                <option value="2+1">2+1</option>
-                <option value="3+1">3+1</option>
-                <option value="4+1">4+1</option>
-              </select>
+              <label>Maksimum Bütçe (TL)</label>
+              <input type="text" inputmode="numeric" class="form-input" id="df-bmax" placeholder="Örn: 5.000.000" oninput="formatMoneyInput(this)">
             </div>
           </div>
 
-          <div class="form-row">
-            <div class="form-group">
-              <label>Min Bütçe (TL)</label>
-              <input type="text" inputmode="numeric" class="form-input" id="df-bmin" placeholder="Örn: 2.000.000" oninput="formatMoneyInput(this)">
-            </div>
-            <div class="form-group">
-              <label>Maks Bütçe (TL)</label>
-              <input type="text" inputmode="numeric" class="form-input" id="df-bmax" placeholder="Örn: 5.000.000" oninput="formatMoneyInput(this)">
+          <div class="form-group" id="df-rooms-group">
+            <label>Oda Tercihi (Birden fazla seçilebilir)</label>
+            <div class="multi-room-chips" id="df-rooms-chips">
+              <button type="button" class="room-chip active" data-room="-" onclick="toggleRoomChip('df', '-', this)">Fark Etmez</button>
+              <button type="button" class="room-chip" data-room="1+0" onclick="toggleRoomChip('df', '1+0', this)">1+0</button>
+              <button type="button" class="room-chip" data-room="1+1" onclick="toggleRoomChip('df', '1+1', this)">1+1</button>
+              <button type="button" class="room-chip" data-room="2+1" onclick="toggleRoomChip('df', '2+1', this)">2+1</button>
+              <button type="button" class="room-chip" data-room="3+1" onclick="toggleRoomChip('df', '3+1', this)">3+1</button>
+              <button type="button" class="room-chip" data-room="4+1" onclick="toggleRoomChip('df', '4+1', this)">4+1</button>
+              <button type="button" class="room-chip" data-room="5+1 ve üzeri" onclick="toggleRoomChip('df', '5+1 ve üzeri', this)">5+1 ve üzeri</button>
             </div>
           </div>
 
@@ -851,6 +888,6 @@
   <!-- PRINT CONTAINER -->
   <div id="print-container"></div>
 
-  <script src="/app.js?v=3.5"></script>
+  <script src="/app.js?v=3.6"></script>
 </body>
 </html>

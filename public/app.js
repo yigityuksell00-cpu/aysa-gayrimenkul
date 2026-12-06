@@ -24,6 +24,7 @@ const state = {
   stats: null,
   backupStatus: null,
   activeTab: 'havuz',
+  havuzViewMode: 'list',
   filters: {
     search: '',
     type: 'all',
@@ -31,6 +32,9 @@ const state = {
     consultantId: 'all',
     sort: 'newest'
   },
+  lfRooms: ['2+1'],
+  dfRooms: [],
+  lfLocation: { lat: null, lng: null, parcelPolygon: null, tkgmInfo: null },
   listingPhotos: [],
   isUploading: false,
   serverInfo: null,
@@ -441,6 +445,8 @@ async function renderPublicClientPresentation(listingId) {
     const isSatilik = trNormalize(item.status).includes('sat');
     const waPhone = cleanWaPhone(item.consultantPhone);
     const hasAdaParsel = item.ada || item.parsel;
+    const hasMap = (item.lat !== null && item.lat !== undefined && item.lng !== null && item.lng !== undefined) || (Array.isArray(item.parcelPolygon) && item.parcelPolygon.length > 0);
+    const m2Display = formatListingM2Detail(item);
 
     container.innerHTML = `
       ${hasPhotos ? `
@@ -472,13 +478,23 @@ async function renderPublicClientPresentation(listingId) {
       </div>
 
       <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; background: #111316; padding: 14px; border-radius: 12px; border: 1px solid #2e3540; margin-top: 16px;">
-        <div><span style="font-size: 0.75rem; color: #94a3b8;">Alan</span><div style="font-weight: 700; color: #fff;">${item.m2} m²</div></div>
+        <div><span style="font-size: 0.75rem; color: #94a3b8;">Alan</span><div style="font-weight: 700; color: #fff;">${escapeHtml(m2Display)}</div></div>
         <div><span style="font-size: 0.75rem; color: #94a3b8;">Tür</span><div style="font-weight: 700; color: #fff;">${escapeHtml(item.type)}</div></div>
         <div><span style="font-size: 0.75rem; color: #94a3b8;">Oda</span><div style="font-weight: 700; color: #fff;">${escapeHtml(item.rooms || '-')}</div></div>
         <div><span style="font-size: 0.75rem; color: #94a3b8;">Kat</span><div style="font-weight: 700; color: #fff;">${escapeHtml(item.floor || '-')}</div></div>
         <div><span style="font-size: 0.75rem; color: #94a3b8;">Ada / Parsel</span><div style="font-weight: 700; color: var(--primary-light);">${escapeHtml(item.ada || '-')} / ${escapeHtml(item.parsel || '-')}</div></div>
         <div><span style="font-size: 0.75rem; color: #94a3b8;">Tarih</span><div style="font-weight: 700; color: #fff;">${item.createdAt ? new Date(item.createdAt).toLocaleDateString('tr-TR') : '-'}</div></div>
       </div>
+
+      ${hasMap ? `
+        <div style="margin-top: 14px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <strong style="color: #fff; font-size: 0.9rem;">🗺️ Konum & Parsel Haritası</strong>
+            ${item.lat && item.lng ? `<a href="https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}" target="_blank" style="color: var(--primary-light); font-size: 0.82rem; font-weight: 600; text-decoration: none;">🧭 Yol Tarifi Al →</a>` : ''}
+          </div>
+          <div id="client-map" class="aysa-map-box" style="height: 250px;"></div>
+        </div>
+      ` : ''}
 
       ${hasAdaParsel ? `
         <div style="margin-top: 12px;">
@@ -502,6 +518,10 @@ async function renderPublicClientPresentation(listingId) {
         ` : ''}
       </div>
     `;
+
+    if (hasMap) {
+      setTimeout(() => renderDetailMap('client-map', item), 120);
+    }
   } catch (err) {
     container.innerHTML = `<div style="text-align: center; padding: 40px; color: #ef4444;">Bağlantı hatası oluştu.</div>`;
   }
@@ -573,6 +593,9 @@ async function loadListings() {
     renderListings();
     renderStories();
     updateBadges();
+    if (state.havuzViewMode === 'map') {
+      renderHavuzMap();
+    }
   } catch (e) {
     console.error('Failed to load listings:', e);
   }
@@ -969,9 +992,10 @@ function renderListings() {
           <h3 class="card-title">${escapeHtml(item.title)}</h3>
 
           <div class="card-specs-row">
-            <div class="spec-item"><span>📐</span><strong>${item.m2} m²</strong></div>
+            <div class="spec-item"><span>📐</span><strong>${escapeHtml(formatListingM2Short(item))}</strong></div>
             ${item.rooms && item.rooms !== '-' ? `<div class="spec-item"><span>🛏️</span><strong>${escapeHtml(item.rooms)}</strong></div>` : ''}
             ${item.floor && item.floor !== '-' ? `<div class="spec-item"><span>🏢</span><strong>${escapeHtml(item.floor)}</strong></div>` : ''}
+            ${item.lat && item.lng ? `<div class="spec-item" title="Konumlu"><span>📍</span><strong>Harita</strong></div>` : ''}
           </div>
 
           <div class="card-footer-row">
@@ -1040,7 +1064,7 @@ function renderDemands() {
           <span class="demand-tag">📍 ${escapeHtml(demand.district || 'Altıeylül')}</span>
           ${demand.rooms && demand.rooms !== '-' ? `<span class="demand-tag">🛏️ ${escapeHtml(demand.rooms)}</span>` : ''}
           <span class="demand-tag" style="color: #10b981; font-weight: 700;">
-            💰 ${formatTL(demand.budgetMin)} - ${demand.budgetMax > 0 ? formatTL(demand.budgetMax) : 'Sınırsız'}
+            💰 ${demand.budgetMax > 0 ? 'Maks Bütçe: ' + formatTL(demand.budgetMax) : 'Bütçe Belirtilmedi'}
           </span>
           <span class="demand-tag" style="margin-left: auto; color: #94a3b8;">
             👤 ${escapeHtml(demand.consultantName || demand.createdByName)}
@@ -1362,7 +1386,17 @@ function openAddListingModal() {
   document.getElementById('btn-submit-listing').innerText = 'İlanı Havuza Kaydet';
   document.getElementById('form-listing').reset();
   document.getElementById('lf-district').value = 'Altıeylül';
+  document.getElementById('lf-m2-net').value = '';
+  document.getElementById('lf-m2-brut').value = '';
+  document.getElementById('lf-m2').value = '';
+  document.getElementById('lf-coords-input').value = '';
+  const tkgmBox = document.getElementById('lf-tkgm-result');
+  if (tkgmBox) tkgmBox.style.display = 'none';
+
   state.listingPhotos = [];
+  state.lfLocation = { lat: null, lng: null, parcelPolygon: null, tkgmInfo: null };
+  setRoomChips('lf', ['2+1']);
+
   populateConsultantDropdowns();
   if (state.currentUser) {
     document.getElementById('lf-consultant').value = state.currentUser.id;
@@ -1370,6 +1404,7 @@ function openAddListingModal() {
   handleListingTypeChange();
   renderListingPhotoPreviews();
   openModal('modal-listing-form');
+  setTimeout(() => initFormMapPicker(), 180);
 }
 
 function openEditListingModal(id) {
@@ -1386,13 +1421,37 @@ function openEditListingModal(id) {
   document.getElementById('lf-title').value = item.title || '';
   document.getElementById('lf-price').value = formatMoneyValue(item.price);
   document.getElementById('lf-m2').value = item.m2 || '';
-  document.getElementById('lf-rooms').value = item.rooms || '-';
+  document.getElementById('lf-m2-net').value = item.m2Net || '';
+  document.getElementById('lf-m2-brut').value = item.m2Brut || item.m2 || '';
   document.getElementById('lf-floor').value = item.floor === '-' ? '' : (item.floor || '');
   document.getElementById('lf-district').value = item.district || 'Altıeylül';
   document.getElementById('lf-neighborhood').value = item.neighborhood || '';
   document.getElementById('lf-ada').value = item.ada || '';
   document.getElementById('lf-parsel').value = item.parsel || '';
   document.getElementById('lf-internal-notes').value = item.internalNotes || '';
+  document.getElementById('lf-coords-input').value = (item.lat && item.lng) ? `${item.lat}, ${item.lng}` : '';
+
+  const parsedRooms = Array.isArray(item.roomsList) && item.roomsList.length > 0
+    ? item.roomsList
+    : (item.rooms && item.rooms !== '-' ? item.rooms.split(',').map(s => s.trim()).filter(Boolean) : []);
+  setRoomChips('lf', parsedRooms);
+
+  state.lfLocation = {
+    lat: item.lat ?? null,
+    lng: item.lng ?? null,
+    parcelPolygon: item.parcelPolygon || null,
+    tkgmInfo: item.tkgmInfo || null
+  };
+
+  const tkgmBox = document.getElementById('lf-tkgm-result');
+  if (tkgmBox) {
+    if (item.tkgmInfo && item.tkgmInfo.mahalleAd) {
+      tkgmBox.style.display = 'block';
+      tkgmBox.innerHTML = `✅ <strong>TKGM Eşleşti:</strong> ${escapeHtml(item.tkgmInfo.mahalleAd)} • ${escapeHtml(item.tkgmInfo.nitelik || '')} • ${escapeHtml(item.tkgmInfo.alan || '')} m²`;
+    } else {
+      tkgmBox.style.display = 'none';
+    }
+  }
 
   populateConsultantDropdowns();
   if (item.consultantId) {
@@ -1403,14 +1462,19 @@ function openEditListingModal(id) {
   state.listingPhotos = Array.isArray(item.photos) ? [...item.photos] : [];
   renderListingPhotoPreviews();
   openModal('modal-listing-form');
+  setTimeout(() => initFormMapPicker(), 180);
 }
 
 function handleListingTypeChange() {
   const type = document.getElementById('lf-type').value;
-  const row = document.getElementById('lf-rooms-floor-row');
-  if (row) {
-    row.style.display = (type === 'Arsa' || type === 'Tarla') ? 'none' : 'grid';
-  }
+  const isLand = type === 'Arsa' || type === 'Tarla';
+  const rowRooms = document.getElementById('lf-rooms-floor-row');
+  const landGroup = document.getElementById('lf-m2-land-group');
+  const netBrutGroup = document.getElementById('lf-m2-netbrut-group');
+
+  if (rowRooms) rowRooms.style.display = isLand ? 'none' : 'flex';
+  if (landGroup) landGroup.style.display = isLand ? 'flex' : 'none';
+  if (netBrutGroup) netBrutGroup.style.display = isLand ? 'none' : 'flex';
 }
 
 // Client-Side Image Compression + Automatic AYSA Watermark
@@ -1607,20 +1671,39 @@ async function submitListingForm(e) {
 
   const type = document.getElementById('lf-type').value;
   const isLand = type === 'Arsa' || type === 'Tarla';
+  const m2Net = isLand ? 0 : (Number(document.getElementById('lf-m2-net').value) || 0);
+  const m2Brut = isLand ? 0 : (Number(document.getElementById('lf-m2-brut').value) || 0);
+  const landM2 = isLand ? (Number(document.getElementById('lf-m2').value) || 0) : (m2Brut || m2Net);
+
+  if (landM2 <= 0) {
+    btn.disabled = false;
+    btn.innerText = origText;
+    showToast('Eksik Alan', isLand ? 'Lütfen alan (m²) bilgisini girin.' : 'Lütfen en az Net veya Brüt m² bilgisini girin.', '⚠️');
+    return;
+  }
+
+  const roomsList = isLand ? [] : getSelectedRooms('lf');
 
   const payload = {
     title: document.getElementById('lf-title').value.trim(),
     type,
     status: document.getElementById('lf-status').value,
     price: parseMoneyValue(document.getElementById('lf-price').value),
-    m2: Number(document.getElementById('lf-m2').value) || 0,
-    rooms: isLand ? '-' : (document.getElementById('lf-rooms').value || '-'),
+    m2: landM2,
+    m2Net,
+    m2Brut,
+    roomsList,
+    rooms: roomsList.length > 0 ? roomsList.join(', ') : '-',
     floor: isLand ? '-' : (document.getElementById('lf-floor').value.trim() || '-'),
     city: 'Balıkesir',
     district: document.getElementById('lf-district').value.trim() || 'Altıeylül',
     neighborhood: document.getElementById('lf-neighborhood').value.trim(),
     ada: document.getElementById('lf-ada').value.trim(),
     parsel: document.getElementById('lf-parsel').value.trim(),
+    lat: state.lfLocation.lat,
+    lng: state.lfLocation.lng,
+    parcelPolygon: state.lfLocation.parcelPolygon,
+    tkgmInfo: state.lfLocation.tkgmInfo,
     consultantId: document.getElementById('lf-consultant').value,
     internalNotes: document.getElementById('lf-internal-notes').value.trim(),
     photos: state.listingPhotos
@@ -1672,6 +1755,9 @@ function openAddDemandModal() {
   document.getElementById('btn-submit-demand').innerText = 'Talebi Kaydet';
   document.getElementById('form-demand').reset();
   document.getElementById('df-district').value = 'Altıeylül';
+  document.getElementById('df-bmax').value = '';
+  setRoomChips('df', []);
+  handleDemandTypeChange();
   populateConsultantDropdowns();
   if (state.currentUser) {
     document.getElementById('df-consultant').value = state.currentUser.id;
@@ -1691,27 +1777,42 @@ function openEditDemandModal(id) {
   document.getElementById('df-type').value = d.type || 'Arsa';
   document.getElementById('df-status').value = d.status || 'Satılık';
   document.getElementById('df-district').value = d.district || 'Altıeylül';
-  document.getElementById('df-rooms').value = d.rooms || '-';
-  document.getElementById('df-bmin').value = formatMoneyValue(d.budgetMin);
   document.getElementById('df-bmax').value = formatMoneyValue(d.budgetMax);
   document.getElementById('df-notes').value = d.notes || '';
+
+  const parsedRooms = Array.isArray(d.roomsList) && d.roomsList.length > 0
+    ? d.roomsList
+    : (d.rooms && d.rooms !== '-' ? d.rooms.split(',').map(s => s.trim()).filter(Boolean) : []);
+  setRoomChips('df', parsedRooms);
+  handleDemandTypeChange();
 
   populateConsultantDropdowns();
   if (d.consultantId) document.getElementById('df-consultant').value = d.consultantId;
   openModal('modal-demand-form');
 }
 
+function handleDemandTypeChange() {
+  const type = document.getElementById('df-type').value;
+  const grp = document.getElementById('df-rooms-group');
+  if (grp) {
+    grp.style.display = type === 'Arsa' ? 'none' : 'flex';
+  }
+}
+
 async function submitDemandForm(e) {
   e.preventDefault();
   const id = document.getElementById('df-id').value;
+  const type = document.getElementById('df-type').value;
+  const roomsList = type === 'Arsa' ? [] : getSelectedRooms('df');
   const payload = {
     clientName: document.getElementById('df-client').value.trim(),
     clientPhone: document.getElementById('df-phone').value.trim(),
-    type: document.getElementById('df-type').value,
+    type,
     status: document.getElementById('df-status').value,
     district: document.getElementById('df-district').value.trim(),
-    rooms: document.getElementById('df-rooms').value,
-    budgetMin: parseMoneyValue(document.getElementById('df-bmin').value),
+    roomsList,
+    rooms: roomsList.length > 0 ? roomsList.join(', ') : '-',
+    budgetMin: 0,
     budgetMax: parseMoneyValue(document.getElementById('df-bmax').value),
     consultantId: document.getElementById('df-consultant').value,
     notes: document.getElementById('df-notes').value.trim()
@@ -1761,6 +1862,8 @@ function openListingDetail(id) {
   const isSatilik = trNormalize(item.status).includes('sat');
   const editable = canModifyItem(item);
   const waPhone = cleanWaPhone(item.consultantPhone);
+  const hasMap = (item.lat !== null && item.lat !== undefined && item.lng !== null && item.lng !== undefined) || (Array.isArray(item.parcelPolygon) && item.parcelPolygon.length > 0);
+  const m2Display = formatListingM2Detail(item);
 
   content.innerHTML = `
     ${hasPhotos ? `
@@ -1797,13 +1900,32 @@ function openListingDetail(id) {
     </div>
 
     <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; background: #111316; padding: 14px; border-radius: 12px; border: 1px solid #2e3540;">
-      <div><span style="font-size: 0.75rem; color: #94a3b8;">Alan</span><div style="font-weight: 700; color: #fff;">${item.m2} m²</div></div>
+      <div><span style="font-size: 0.75rem; color: #94a3b8;">Alan</span><div style="font-weight: 700; color: #fff;">${escapeHtml(m2Display)}</div></div>
       <div><span style="font-size: 0.75rem; color: #94a3b8;">Cinsi</span><div style="font-weight: 700; color: #fff;">${escapeHtml(item.type)}</div></div>
       <div><span style="font-size: 0.75rem; color: #94a3b8;">Oda</span><div style="font-weight: 700; color: #fff;">${escapeHtml(item.rooms || '-')}</div></div>
       <div><span style="font-size: 0.75rem; color: #94a3b8;">Ada / Parsel</span><div style="font-weight: 700; color: var(--primary-light);">${escapeHtml(item.ada || '-')} / ${escapeHtml(item.parsel || '-')}</div></div>
       <div><span style="font-size: 0.75rem; color: #94a3b8;">Kat</span><div style="font-weight: 700; color: #fff;">${escapeHtml(item.floor || '-')}</div></div>
       <div><span style="font-size: 0.75rem; color: #94a3b8;">Ekleyen</span><div style="font-weight: 700; color: #fff;">${escapeHtml(item.createdByName || item.consultantName)}</div></div>
     </div>
+
+    ${item.tkgmInfo && item.tkgmInfo.mahalleAd ? `
+      <div class="tkgm-result-badge">
+        📐 <strong>TKGM Doğrulandı:</strong> ${escapeHtml(item.tkgmInfo.ilAd)} / ${escapeHtml(item.tkgmInfo.ilceAd)} / ${escapeHtml(item.tkgmInfo.mahalleAd)}
+        ${item.tkgmInfo.nitelik ? '• ' + escapeHtml(item.tkgmInfo.nitelik) : ''}
+        ${item.tkgmInfo.alan ? '• Resmi Alan: ' + escapeHtml(item.tkgmInfo.alan) + ' m²' : ''}
+        ${item.tkgmInfo.pafta ? '• Pafta: ' + escapeHtml(item.tkgmInfo.pafta) : ''}
+      </div>
+    ` : ''}
+
+    ${hasMap ? `
+      <div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <strong style="color: #fff; font-size: 0.88rem;">🗺️ Konum & Parsel Haritası</strong>
+          ${item.lat && item.lng ? `<a href="https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}" target="_blank" style="color: var(--primary-light); font-size: 0.8rem; font-weight: 600; text-decoration: none;">🧭 Yol Tarifi Al (Google Maps) →</a>` : ''}
+        </div>
+        <div id="detail-map" class="aysa-map-box" style="height: 240px;"></div>
+      </div>
+    ` : ''}
 
     <div class="detail-actions-suite">
       <button class="btn-action-suite" style="background: #2563eb; color: #fff;" onclick="openListingQrModal('${escapeHtml(item.id)}')">
@@ -1861,6 +1983,9 @@ function openListingDetail(id) {
   `;
 
   openModal('modal-listing-detail');
+  if (hasMap) {
+    setTimeout(() => renderDetailMap('detail-map', item), 180);
+  }
 }
 
 // --- CLIENT SHARING & QR ---
@@ -1987,7 +2112,7 @@ function printSingleListingPDF(listingId) {
         <td style="width: 25%;"><strong>Gayrimenkul Türü:</strong></td>
         <td style="width: 25%;">${escapeHtml(item.type)} (${escapeHtml(item.status)})</td>
         <td style="width: 25%;"><strong>Alan:</strong></td>
-        <td style="width: 25%;">${item.m2} m²</td>
+        <td style="width: 25%;">${escapeHtml(formatListingM2Detail(item))}</td>
       </tr>
       <tr>
         <td><strong>Oda Sayısı:</strong></td>
@@ -2473,4 +2598,433 @@ function copyPendingDevRequests() {
     pending.map((r, i) => `${i + 1}. ${r.text}`).join('\n') +
     '\n\nLütfen bu maddeleri sırayla projeye uygula ve test et.';
   copyTextToClipboard(text);
+}
+
+// ===================================================
+// NET/BRÜT M2, ÇOKLU ODA & İNTERAKTİF HARİTA + TKGM
+// ===================================================
+function formatListingM2Short(item) {
+  if (!item) return '0 m²';
+  if (item.m2Net > 0 && item.m2Brut > 0) {
+    return `${item.m2Net} / ${item.m2Brut} m²`;
+  }
+  if (item.m2Net > 0) return `${item.m2Net} m² Net`;
+  if (item.m2Brut > 0) return `${item.m2Brut} m² Brüt`;
+  return `${item.m2 || 0} m²`;
+}
+
+function formatListingM2Detail(item) {
+  if (!item) return '0 m²';
+  if (item.m2Net > 0 && item.m2Brut > 0) {
+    return `${item.m2Net} m² Net / ${item.m2Brut} m² Brüt`;
+  }
+  if (item.m2Net > 0) return `${item.m2Net} m² Net`;
+  if (item.m2Brut > 0) return `${item.m2Brut} m² Brüt`;
+  return `${item.m2 || 0} m²`;
+}
+
+function toggleRoomChip(prefix, roomValue, btn) {
+  const container = document.getElementById(`${prefix}-rooms-chips`);
+  if (!container) return;
+
+  if (roomValue === '-') {
+    container.querySelectorAll('.room-chip').forEach((el) => el.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    return;
+  }
+
+  const anyBtn = container.querySelector('.room-chip[data-room="-"]');
+  if (anyBtn) anyBtn.classList.remove('active');
+
+  if (btn) btn.classList.toggle('active');
+
+  const activeSpecific = container.querySelectorAll('.room-chip.active:not([data-room="-"])');
+  if (activeSpecific.length === 0 && anyBtn) {
+    anyBtn.classList.add('active');
+  }
+}
+
+function setRoomChips(prefix, roomsArr) {
+  const container = document.getElementById(`${prefix}-rooms-chips`);
+  if (!container) return;
+  const normalizedSet = new Set((roomsArr || []).map((r) => trNormalize(r)));
+  container.querySelectorAll('.room-chip').forEach((el) => el.classList.remove('active'));
+
+  if (normalizedSet.size === 0) {
+    const anyBtn = container.querySelector('.room-chip[data-room="-"]');
+    if (anyBtn) anyBtn.classList.add('active');
+    return;
+  }
+
+  let matchedAny = false;
+  container.querySelectorAll('.room-chip').forEach((el) => {
+    const val = el.getAttribute('data-room');
+    if (val && val !== '-' && normalizedSet.has(trNormalize(val))) {
+      el.classList.add('active');
+      matchedAny = true;
+    }
+  });
+
+  if (!matchedAny) {
+    const anyBtn = container.querySelector('.room-chip[data-room="-"]');
+    if (anyBtn) anyBtn.classList.add('active');
+  }
+}
+
+function getSelectedRooms(prefix) {
+  const container = document.getElementById(`${prefix}-rooms-chips`);
+  if (!container) return [];
+  const list = [];
+  container.querySelectorAll('.room-chip.active').forEach((el) => {
+    const val = el.getAttribute('data-room');
+    if (val && val !== '-') list.push(val);
+  });
+  return list;
+}
+
+// --- LEAFLET MAP HELPERS ---
+const BALIKESIR_CENTER = [39.6484, 27.8826];
+let havuzMapInstance = null;
+let lfMapInstance = null;
+let lfMapMarker = null;
+let lfMapPolygon = null;
+const detailMapInstances = {};
+
+function createAysaLeafletMap(containerId, centerLat, centerLng, zoom = 13) {
+  if (typeof L === 'undefined') return null;
+  const el = document.getElementById(containerId);
+  if (!el) return null;
+
+  const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© OpenStreetMap'
+  });
+  const satelliteLayer = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {
+      maxZoom: 19,
+      attribution: '© Esri Uydu'
+    }
+  );
+
+  const map = L.map(el, {
+    center: [centerLat, centerLng],
+    zoom,
+    layers: [streetLayer]
+  });
+
+  L.control.layers(
+    { '🗺️ Sokak': streetLayer, '🛰️ Uydu': satelliteLayer },
+    null,
+    { position: 'topright' }
+  ).addTo(map);
+
+  return map;
+}
+
+function setHavuzViewMode(mode) {
+  state.havuzViewMode = mode;
+  const gridEl = document.getElementById('listings-grid');
+  const mapWrap = document.getElementById('havuz-map-wrapper');
+  const btnList = document.getElementById('view-mode-list');
+  const btnMap = document.getElementById('view-mode-map');
+
+  if (btnList) btnList.classList.toggle('active', mode === 'list');
+  if (btnMap) btnMap.classList.toggle('active', mode === 'map');
+
+  if (mode === 'map') {
+    if (gridEl) gridEl.style.display = 'none';
+    if (mapWrap) mapWrap.style.display = 'block';
+    setTimeout(() => renderHavuzMap(), 80);
+  } else {
+    if (mapWrap) mapWrap.style.display = 'none';
+    if (gridEl) gridEl.style.display = 'grid';
+  }
+}
+
+function renderHavuzMap() {
+  if (typeof L === 'undefined') {
+    const hint = document.getElementById('havuz-map-hint');
+    if (hint) hint.innerText = 'Harita kütüphanesi yüklenemedi (internet bağlantınızı kontrol edin).';
+    return;
+  }
+
+  if (havuzMapInstance) {
+    havuzMapInstance.remove();
+    havuzMapInstance = null;
+  }
+
+  havuzMapInstance = createAysaLeafletMap('havuz-map', BALIKESIR_CENTER[0], BALIKESIR_CENTER[1], 12);
+  if (!havuzMapInstance) return;
+
+  const bounds = [];
+  let locatedCount = 0;
+
+  state.listings.forEach((item) => {
+    const hasPoly = Array.isArray(item.parcelPolygon) && item.parcelPolygon.length > 0;
+    const hasCoords = item.lat !== null && item.lat !== undefined && item.lng !== null && item.lng !== undefined;
+    if (!hasPoly && !hasCoords) return;
+    locatedCount++;
+
+    const popupHtml = `
+      <div style="min-width: 200px; font-family: Inter, sans-serif;">
+        <div style="font-weight: 800; color: #38bdf8; font-size: 14px; margin-bottom: 3px;">${formatTL(item.price)}</div>
+        <div style="font-weight: 700; color: #fff; font-size: 12px; margin-bottom: 4px;">${escapeHtml(item.title)}</div>
+        <div style="color: #94a3b8; font-size: 11px; margin-bottom: 8px;">${escapeHtml(item.district || '')} • ${escapeHtml(item.neighborhood || '')} • ${escapeHtml(formatListingM2Short(item))}</div>
+        <button type="button" onclick="openListingDetail('${escapeHtml(item.id)}')" style="width: 100%; background: #1b75bb; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; font-weight: 700; cursor: pointer;">İlanı İncele →</button>
+      </div>
+    `;
+
+    if (hasPoly) {
+      const poly = L.polygon(item.parcelPolygon, {
+        color: '#f59e0b',
+        weight: 2,
+        fillColor: '#f59e0b',
+        fillOpacity: 0.25
+      }).addTo(havuzMapInstance);
+      poly.bindPopup(popupHtml);
+      item.parcelPolygon.forEach((pt) => bounds.push(pt));
+    }
+
+    if (hasCoords) {
+      const priceIcon = L.divIcon({
+        className: 'aysa-pin-wrap',
+        html: `<div class="aysa-price-pin">${formatTL(item.price)}</div>`,
+        iconSize: null
+      });
+      const marker = L.marker([item.lat, item.lng], { icon: priceIcon }).addTo(havuzMapInstance);
+      marker.bindPopup(popupHtml);
+      bounds.push([item.lat, item.lng]);
+    }
+  });
+
+  if (bounds.length > 0) {
+    havuzMapInstance.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+  }
+
+  const hintEl = document.getElementById('havuz-map-hint');
+  if (hintEl) {
+    hintEl.innerText = locatedCount > 0
+      ? `📍 Toplam ${state.listings.length} ilandan ${locatedCount} tanesi haritada konumlandırıldı.`
+      : 'Henüz harita konumu girilmiş ilan yok. İlan eklerken haritadan konum seçebilir veya TKGM Ada/Parsel ile eşleştirebilirsiniz.';
+  }
+
+  setTimeout(() => havuzMapInstance && havuzMapInstance.invalidateSize(), 150);
+}
+
+function initFormMapPicker() {
+  if (typeof L === 'undefined') return;
+  if (lfMapInstance) {
+    lfMapInstance.remove();
+    lfMapInstance = null;
+    lfMapMarker = null;
+    lfMapPolygon = null;
+  }
+
+  const hasCoords = state.lfLocation.lat !== null && state.lfLocation.lng !== null;
+  const startLat = hasCoords ? state.lfLocation.lat : BALIKESIR_CENTER[0];
+  const startLng = hasCoords ? state.lfLocation.lng : BALIKESIR_CENTER[1];
+  const startZoom = hasCoords ? 16 : 12;
+
+  lfMapInstance = createAysaLeafletMap('lf-map', startLat, startLng, startZoom);
+  if (!lfMapInstance) return;
+
+  lfMapInstance.on('click', (e) => {
+    state.lfLocation.lat = Number(e.latlng.lat.toFixed(6));
+    state.lfLocation.lng = Number(e.latlng.lng.toFixed(6));
+    document.getElementById('lf-coords-input').value = `${state.lfLocation.lat}, ${state.lfLocation.lng}`;
+    updateFormMapVisual();
+  });
+
+  updateFormMapVisual();
+  setTimeout(() => lfMapInstance && lfMapInstance.invalidateSize(), 180);
+}
+
+function updateFormMapVisual() {
+  const statusEl = document.getElementById('lf-location-status');
+  const hasCoords = state.lfLocation.lat !== null && state.lfLocation.lng !== null;
+  const hasPoly = Array.isArray(state.lfLocation.parcelPolygon) && state.lfLocation.parcelPolygon.length > 0;
+
+  if (statusEl) {
+    statusEl.innerText = hasCoords
+      ? `📍 Seçili Konum: ${state.lfLocation.lat}, ${state.lfLocation.lng}${hasPoly ? ' (TKGM parsel sınırı çizildi)' : ''}`
+      : 'Haritaya dokunarak konum işaretleyebilir veya Ada/Parsel girip TKGM\'den çekebilirsiniz.';
+  }
+
+  if (!lfMapInstance || typeof L === 'undefined') return;
+
+  if (lfMapMarker) {
+    lfMapInstance.removeLayer(lfMapMarker);
+    lfMapMarker = null;
+  }
+  if (lfMapPolygon) {
+    lfMapInstance.removeLayer(lfMapPolygon);
+    lfMapPolygon = null;
+  }
+
+  if (hasPoly) {
+    lfMapPolygon = L.polygon(state.lfLocation.parcelPolygon, {
+      color: '#f59e0b',
+      weight: 3,
+      fillColor: '#f59e0b',
+      fillOpacity: 0.25
+    }).addTo(lfMapInstance);
+  }
+
+  if (hasCoords) {
+    lfMapMarker = L.marker([state.lfLocation.lat, state.lfLocation.lng]).addTo(lfMapInstance);
+    if (hasPoly && lfMapPolygon) {
+      lfMapInstance.fitBounds(lfMapPolygon.getBounds(), { padding: [25, 25], maxZoom: 17 });
+    } else {
+      lfMapInstance.setView([state.lfLocation.lat, state.lfLocation.lng], 16);
+    }
+  }
+}
+
+function useMyLocationForListing() {
+  if (!navigator.geolocation) {
+    showToast('Uyarı', 'Cihazınız konum servisini desteklemiyor.', '⚠️');
+    return;
+  }
+  showToast('Konum Alınıyor', 'GPS konumu bekleniyor...', '📍');
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      state.lfLocation.lat = Number(pos.coords.latitude.toFixed(6));
+      state.lfLocation.lng = Number(pos.coords.longitude.toFixed(6));
+      document.getElementById('lf-coords-input').value = `${state.lfLocation.lat}, ${state.lfLocation.lng}`;
+      updateFormMapVisual();
+      showToast('Konum Alındı', 'Mevcut konumunuz haritaya işaretlendi.', '📍');
+    },
+    () => {
+      showToast('Konum İzni', 'Konum izni verilmedi veya GPS alınamadı.', '⚠️');
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+function applyManualCoords() {
+  const raw = (document.getElementById('lf-coords-input').value || '').trim();
+  if (!raw) return;
+
+  const match = raw.match(/(-?\d{1,2}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)/);
+  if (!match) {
+    showToast('Geçersiz Format', 'Örnek: 39.65909, 27.95108 veya Google Maps linki yapıştırın.', '⚠️');
+    return;
+  }
+
+  const lat = Number(match[1]);
+  const lng = Number(match[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    showToast('Geçersiz Koordinat', 'Enlem/boylam değerleri geçerli değil.', '⚠️');
+    return;
+  }
+
+  state.lfLocation.lat = Number(lat.toFixed(6));
+  state.lfLocation.lng = Number(lng.toFixed(6));
+  document.getElementById('lf-coords-input').value = `${state.lfLocation.lat}, ${state.lfLocation.lng}`;
+  updateFormMapVisual();
+}
+
+function clearListingLocation() {
+  state.lfLocation = { lat: null, lng: null, parcelPolygon: null, tkgmInfo: null };
+  document.getElementById('lf-coords-input').value = '';
+  const tkgmBox = document.getElementById('lf-tkgm-result');
+  if (tkgmBox) tkgmBox.style.display = 'none';
+  updateFormMapVisual();
+}
+
+async function lookupTkgmInForm() {
+  const district = (document.getElementById('lf-district').value || 'Altıeylül').trim();
+  const neighborhood = (document.getElementById('lf-neighborhood').value || '').trim();
+  const ada = (document.getElementById('lf-ada').value || '').trim();
+  const parsel = (document.getElementById('lf-parsel').value || '').trim();
+  const btn = document.getElementById('btn-tkgm-lookup');
+  const resultBox = document.getElementById('lf-tkgm-result');
+
+  if (!neighborhood || !ada || !parsel) {
+    showToast('Eksik Bilgi', 'TKGM eşleştirmesi için Mahalle, Ada No ve Parsel No giriniz.', '⚠️');
+    return;
+  }
+
+  const origText = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = '⏳ TKGM Sorgulanıyor...';
+  if (resultBox) resultBox.style.display = 'none';
+
+  try {
+    const params = new URLSearchParams({
+      city: 'Balıkesir',
+      district,
+      neighborhood,
+      ada,
+      parsel
+    });
+    const res = await apiFetch('/api/tkgm/parsel?' + params.toString());
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      showToast('TKGM Eşleşmedi', data.error || 'Parsel bulunamadı.', '⚠️');
+      return;
+    }
+
+    state.lfLocation.lat = data.lat;
+    state.lfLocation.lng = data.lng;
+    state.lfLocation.parcelPolygon = data.parcelPolygon;
+    state.lfLocation.tkgmInfo = data.tkgmInfo;
+    document.getElementById('lf-coords-input').value = `${data.lat}, ${data.lng}`;
+
+    // If Arsa/Tarla and m2 is empty, auto-fill from TKGM official area
+    const type = document.getElementById('lf-type').value;
+    if ((type === 'Arsa' || type === 'Tarla') && data.tkgmInfo && data.tkgmInfo.alanNum > 0) {
+      const m2Input = document.getElementById('lf-m2');
+      if (m2Input && !m2Input.value) {
+        m2Input.value = data.tkgmInfo.alanNum;
+      }
+    }
+
+    if (resultBox && data.tkgmInfo) {
+      resultBox.style.display = 'block';
+      resultBox.innerHTML = `✅ <strong>TKGM Eşleşti:</strong> ${escapeHtml(data.tkgmInfo.ilAd)} / ${escapeHtml(data.tkgmInfo.ilceAd)} / ${escapeHtml(data.tkgmInfo.mahalleAd)} • ${escapeHtml(data.tkgmInfo.nitelik || '')} • ${escapeHtml(data.tkgmInfo.alan || '')} m²`;
+    }
+
+    updateFormMapVisual();
+    showToast('TKGM Eşleşti', 'Parsel konumu ve sınırı haritaya eklendi.', '📐');
+  } catch {
+    showToast('Bağlantı Hatası', 'TKGM sorgusu sırasında hata oluştu.', '⚠️');
+  } finally {
+    btn.disabled = false;
+    btn.innerText = origText;
+  }
+}
+
+function renderDetailMap(containerId, item) {
+  if (typeof L === 'undefined') return;
+  if (detailMapInstances[containerId]) {
+    detailMapInstances[containerId].remove();
+    delete detailMapInstances[containerId];
+  }
+
+  const hasCoords = item.lat !== null && item.lat !== undefined && item.lng !== null && item.lng !== undefined;
+  const hasPoly = Array.isArray(item.parcelPolygon) && item.parcelPolygon.length > 0;
+  if (!hasCoords && !hasPoly) return;
+
+  const startLat = hasCoords ? item.lat : item.parcelPolygon[0][0];
+  const startLng = hasCoords ? item.lng : item.parcelPolygon[0][1];
+  const map = createAysaLeafletMap(containerId, startLat, startLng, 16);
+  if (!map) return;
+
+  detailMapInstances[containerId] = map;
+
+  if (hasPoly) {
+    const poly = L.polygon(item.parcelPolygon, {
+      color: '#f59e0b',
+      weight: 3,
+      fillColor: '#f59e0b',
+      fillOpacity: 0.25
+    }).addTo(map);
+    map.fitBounds(poly.getBounds(), { padding: [24, 24], maxZoom: 17 });
+  }
+  if (hasCoords) {
+    L.marker([item.lat, item.lng]).addTo(map).bindPopup(`<strong>${escapeHtml(item.title)}</strong>`);
+  }
+  setTimeout(() => map.invalidateSize(), 180);
 }

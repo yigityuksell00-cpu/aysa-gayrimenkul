@@ -9,7 +9,7 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aysa-test-'));
 process.env.DATA_DIR = tempDir;
 process.env.SESSION_SECRET = 'test-secret-key-aysa';
 
-const { app, initStorage } = require('./server');
+const { app, initStorage, extractTkgmFeatureData, normalizeTkgmPlace } = require('./server');
 
 function request(baseUrl, method, urlPath, body = null, token = null) {
   return new Promise((resolve, reject) => {
@@ -301,10 +301,114 @@ async function runTests() {
     await request(baseUrl, 'PUT', '/api/dev/gemini-key', { apiKey: '' }, devToken);
     await request(baseUrl, 'DELETE', `/api/dev/requests/${reqId}`, null, devToken);
 
-    // 8. Static HTML-JS DOM ID consistency check (excluding dynamically injected innerHTML IDs)
+    // 8. Customer Feedback Features: Net/Brut m2, Multi-Room Matching, Coordinates & TKGM
+    const konut21 = await request(
+      baseUrl,
+      'POST',
+      '/api/listings',
+      {
+        title: 'GOP 2+1 Daire',
+        type: 'Konut',
+        status: 'Satılık',
+        price: 3800000,
+        m2Net: 85,
+        m2Brut: 105,
+        roomsList: ['2+1'],
+        district: 'Altıeylül',
+        neighborhood: 'GOP Mh.',
+        lat: 39.6484,
+        lng: 27.8826,
+        parcelPolygon: [[39.648, 27.882], [39.649, 27.882], [39.649, 27.883], [39.648, 27.883]]
+      },
+      userTokens[2]
+    );
+    check(
+      'Konut listing stores m2Net, m2Brut, roomsList, lat/lng and parcelPolygon',
+      konut21.status === 201 &&
+        konut21.json.m2Net === 85 &&
+        konut21.json.m2Brut === 105 &&
+        konut21.json.m2 === 105 &&
+        konut21.json.lat === 39.6484 &&
+        konut21.json.parcelPolygon.length === 4
+    );
+
+    const konut11 = await request(
+      baseUrl,
+      'POST',
+      '/api/listings',
+      {
+        title: 'GOP 1+1 Daire',
+        type: 'Konut',
+        status: 'Satılık',
+        price: 2500000,
+        m2Net: 45,
+        m2Brut: 55,
+        roomsList: ['1+1'],
+        district: 'Altıeylül',
+        neighborhood: 'GOP Mh.'
+      },
+      userTokens[2]
+    );
+    check('1+1 Konut listing created', konut11.status === 201);
+
+    const multiRoomDemand = await request(
+      baseUrl,
+      'POST',
+      '/api/demands',
+      {
+        clientName: 'Ayşe Hanım',
+        type: 'Konut',
+        status: 'Satılık',
+        district: 'Altıeylül',
+        roomsList: ['2+1', '3+1'],
+        budgetMin: 0,
+        budgetMax: 4500000
+      },
+      userTokens[2]
+    );
+    check(
+      'Multi-room demand created without min budget',
+      multiRoomDemand.status === 201 &&
+        multiRoomDemand.json.roomsList.length === 2 &&
+        multiRoomDemand.json.budgetMin === 0
+    );
+
+    const multiMatches = await request(baseUrl, 'GET', '/api/matches', null, userTokens[2]);
+    const ayseMatch = multiMatches.json.find((m) => m.demandId === multiRoomDemand.json.id);
+    check(
+      'Multi-room demand matches 2+1 listing and excludes 1+1 listing',
+      !!ayseMatch && ayseMatch.matchedCount === 1 && ayseMatch.matchedListings[0].id === konut21.json.id
+    );
+
+    const pubKonut = await request(baseUrl, 'GET', `/api/public/listing/${konut21.json.id}`);
+    check(
+      'Public client view exposes m2Net, m2Brut and map coordinates safely',
+      pubKonut.status === 200 && pubKonut.json.m2Net === 85 && pubKonut.json.m2Brut === 105 && pubKonut.json.lat === 39.6484
+    );
+
+    check(
+      'TKGM place normalizer maps Köseler Mh. and GOP Mh.',
+      normalizeTkgmPlace('Köseler Mh.') === 'koseler' && normalizeTkgmPlace('GOP Mh.') === 'gaziosmanpasa'
+    );
+
+    const mockFeature = {
+      type: 'Feature',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [[[27.951, 39.659], [27.952, 39.659], [27.952, 39.660], [27.951, 39.660], [27.951, 39.659]]]
+      },
+      properties: { ilAd: 'Balıkesir', ilceAd: 'Altıeylül', mahalleAd: 'Köseler', adaNo: '113', parselNo: '5', alan: '876,48', nitelik: 'Arsa' }
+    };
+    const tkgmParsed = extractTkgmFeatureData(mockFeature);
+    check(
+      'TKGM GeoJSON parser computes center lat/lng, Leaflet polygon and numeric alan',
+      tkgmParsed && Math.abs(tkgmParsed.lat - 39.6595) < 0.001 && Math.abs(tkgmParsed.lng - 27.9515) < 0.001 && tkgmParsed.tkgmInfo.alanNum === 876
+    );
+
+    // 9. Static HTML-JS DOM ID consistency check (excluding dynamically injected innerHTML IDs)
     const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
     const js = fs.readFileSync(path.join(__dirname, 'public', 'app.js'), 'utf8');
-    const dynamicIds = new Set(['detail-main-img', 'client-main-img']);
+    const dynamicIds = new Set(['detail-main-img', 'client-main-img', 'detail-map', 'client-map']);
     const htmlIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map(m => m[1]));
     const jsIds = [...new Set([...js.matchAll(/getElementById\('([^']+)'\)/g)].map(m => m[1]))];
     const missingIds = jsIds.filter(id => !htmlIds.has(id) && !dynamicIds.has(id));

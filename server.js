@@ -594,9 +594,23 @@ function getPublicBaseUrl(req) {
   return process.env.RENDER_EXTERNAL_URL || (isCloudHost ? `${protocol}://${host}` : `http://${getLocalIP()}:${PORT}`);
 }
 
+function parseRoomsList(val) {
+  let rawList = [];
+  if (Array.isArray(val)) {
+    rawList = val;
+  } else if (typeof val === 'string') {
+    rawList = val.split(',');
+  }
+  const cleaned = rawList
+    .map((x) => String(x || '').trim())
+    .filter((x) => x && x !== '-' && trNormalize(x) !== 'fark etmez' && trNormalize(x) !== 'belirtilmedi');
+  return [...new Set(cleaned)];
+}
+
 function calculateMatches(listings, demands) {
   const matches = [];
   demands.forEach((demand) => {
+    const dRooms = parseRoomsList(demand.roomsList || demand.rooms);
     const matchedListings = listings.filter((item) => {
       if (demand.type && item.type) {
         const dType = trNormalize(demand.type);
@@ -608,9 +622,15 @@ function calculateMatches(listings, demands) {
         }
       }
       if (demand.status && trNormalize(item.status) !== trNormalize(demand.status)) return false;
-      if (demand.rooms && demand.rooms !== '-' && item.rooms && item.rooms !== '-') {
-        if (trNormalize(demand.rooms) !== trNormalize(item.rooms)) return false;
+
+      if (dRooms.length > 0) {
+        const iRooms = parseRoomsList(item.roomsList || item.rooms);
+        if (iRooms.length > 0) {
+          const hasRoomMatch = dRooms.some((dr) => iRooms.some((ir) => trNormalize(dr) === trNormalize(ir)));
+          if (!hasRoomMatch) return false;
+        }
       }
+
       if (demand.district) {
         const itemLocation = trNormalize(`${item.city || ''} ${item.district || ''} ${item.neighborhood || ''}`);
         const demandLoc = trNormalize(demand.district);
@@ -640,6 +660,8 @@ function calculateMatches(listings, demands) {
           district: l.district,
           neighborhood: l.neighborhood,
           m2: l.m2,
+          m2Net: l.m2Net || 0,
+          m2Brut: l.m2Brut || 0,
           type: l.type
         }))
       });
@@ -799,13 +821,20 @@ app.get('/api/public/listing/:id', (req, res) => {
     status: item.status,
     price: item.price,
     m2: item.m2,
+    m2Net: item.m2Net || 0,
+    m2Brut: item.m2Brut || 0,
     rooms: item.rooms || '-',
+    roomsList: parseRoomsList(item.roomsList || item.rooms),
     floor: item.floor || '-',
     city: item.city || 'Balıkesir',
     district: item.district || 'Altıeylül',
     neighborhood: item.neighborhood || '',
     ada: item.ada || '',
     parsel: item.parsel || '',
+    lat: item.lat ?? null,
+    lng: item.lng ?? null,
+    parcelPolygon: item.parcelPolygon || null,
+    tkgmInfo: item.tkgmInfo || null,
     consultantName: item.consultantName || 'AYSA Danışmanı',
     consultantPhone: item.consultantPhone || '',
     photos: Array.isArray(item.photos) ? item.photos : [],
@@ -1049,7 +1078,7 @@ app.get('/api/listings', requireAuth, (req, res) => {
 
   if (sort === 'price_asc') list.sort((a, b) => a.price - b.price);
   else if (sort === 'price_desc') list.sort((a, b) => b.price - a.price);
-  else if (sort === 'm2_desc') list.sort((a, b) => (b.m2 || 0) - (a.m2 || 0));
+  else if (sort === 'm2_desc') list.sort((a, b) => (b.m2Brut || b.m2Net || b.m2 || 0) - (a.m2Brut || a.m2Net || a.m2 || 0));
   else list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
   res.json(list);
@@ -1096,6 +1125,12 @@ app.post('/api/listings', requireAuth, async (req, res) => {
   }
 
   const maxSira = (db.listings || []).reduce((max, l) => Math.max(max, Number(l.sira) || 0), 0);
+  const roomsList = parseRoomsList(req.body.roomsList !== undefined ? req.body.roomsList : req.body.rooms);
+  const m2Net = Number(req.body.m2Net) || 0;
+  const m2Brut = Number(req.body.m2Brut) || 0;
+  const mainM2 = Number(req.body.m2) || m2Brut || m2Net || 0;
+  const lat = req.body.lat !== undefined && req.body.lat !== null && req.body.lat !== '' ? Number(req.body.lat) : null;
+  const lng = req.body.lng !== undefined && req.body.lng !== null && req.body.lng !== '' ? Number(req.body.lng) : null;
 
   const newListing = {
     id: 'lst-' + Date.now(),
@@ -1104,14 +1139,21 @@ app.post('/api/listings', requireAuth, async (req, res) => {
     type: req.body.type || 'Konut',
     status: req.body.status || 'Satılık',
     price: Number(req.body.price) || 0,
-    m2: Number(req.body.m2) || 0,
-    rooms: req.body.rooms || '-',
+    m2: mainM2,
+    m2Net,
+    m2Brut,
+    roomsList,
+    rooms: roomsList.length > 0 ? roomsList.join(', ') : (req.body.rooms || '-'),
     floor: req.body.floor || '-',
     city: req.body.city || 'Balıkesir',
     district: (req.body.district || 'Altıeylül').trim(),
     neighborhood: (req.body.neighborhood || '').trim(),
     ada: (req.body.ada || '').trim(),
     parsel: (req.body.parsel || '').trim(),
+    lat: Number.isFinite(lat) ? lat : null,
+    lng: Number.isFinite(lng) ? lng : null,
+    parcelPolygon: Array.isArray(req.body.parcelPolygon) ? req.body.parcelPolygon : null,
+    tkgmInfo: req.body.tkgmInfo && typeof req.body.tkgmInfo === 'object' ? req.body.tkgmInfo : null,
     consultantId: assignedUser.id,
     consultantName: assignedUser.name,
     consultantPhone: assignedUser.phone || '',
@@ -1156,7 +1198,26 @@ app.put('/api/listings/:id', requireAuth, async (req, res) => {
 
   if (updateData.photos !== undefined) updateData.photos = await processPhotosArray(updateData.photos);
   if (updateData.price !== undefined) updateData.price = Number(updateData.price) || 0;
-  if (updateData.m2 !== undefined) updateData.m2 = Number(updateData.m2) || 0;
+  if (updateData.m2Net !== undefined) updateData.m2Net = Number(updateData.m2Net) || 0;
+  if (updateData.m2Brut !== undefined) updateData.m2Brut = Number(updateData.m2Brut) || 0;
+  if (updateData.m2 !== undefined) {
+    updateData.m2 = Number(updateData.m2) || updateData.m2Brut || updateData.m2Net || 0;
+  } else if (updateData.m2Brut !== undefined || updateData.m2Net !== undefined) {
+    updateData.m2 = updateData.m2Brut || updateData.m2Net || existing.m2 || 0;
+  }
+  if (updateData.roomsList !== undefined || updateData.rooms !== undefined) {
+    const rList = parseRoomsList(updateData.roomsList !== undefined ? updateData.roomsList : updateData.rooms);
+    updateData.roomsList = rList;
+    updateData.rooms = rList.length > 0 ? rList.join(', ') : '-';
+  }
+  if (updateData.lat !== undefined) {
+    const nLat = updateData.lat === null || updateData.lat === '' ? null : Number(updateData.lat);
+    updateData.lat = Number.isFinite(nLat) ? nLat : null;
+  }
+  if (updateData.lng !== undefined) {
+    const nLng = updateData.lng === null || updateData.lng === '' ? null : Number(updateData.lng);
+    updateData.lng = Number.isFinite(nLng) ? nLng : null;
+  }
 
   if ((req.user.isAdmin || req.user.isSuperAdmin) && updateData.consultantId) {
     const found = (db.users || []).find((u) => u.id === updateData.consultantId);
@@ -1223,6 +1284,7 @@ app.post('/api/demands', requireAuth, async (req, res) => {
   }
 
   const maxSira = (db.demands || []).reduce((max, d) => Math.max(max, Number(d.sira) || 0), 0);
+  const dRoomsList = parseRoomsList(req.body.roomsList !== undefined ? req.body.roomsList : req.body.rooms);
 
   const newDemand = {
     id: 'dmd-' + Date.now(),
@@ -1232,7 +1294,8 @@ app.post('/api/demands', requireAuth, async (req, res) => {
     type: req.body.type || 'Arsa',
     status: req.body.status || 'Satılık',
     district: (req.body.district || 'Altıeylül').trim(),
-    rooms: req.body.rooms || '-',
+    roomsList: dRoomsList,
+    rooms: dRoomsList.length > 0 ? dRoomsList.join(', ') : '-',
     budgetMin: Number(req.body.budgetMin) || 0,
     budgetMax: Number(req.body.budgetMax) || 0,
     consultantId: assignedUser.id,
@@ -1269,6 +1332,11 @@ app.put('/api/demands/:id', requireAuth, async (req, res) => {
 
   if (updateData.budgetMin !== undefined) updateData.budgetMin = Number(updateData.budgetMin) || 0;
   if (updateData.budgetMax !== undefined) updateData.budgetMax = Number(updateData.budgetMax) || 0;
+  if (updateData.roomsList !== undefined || updateData.rooms !== undefined) {
+    const rList = parseRoomsList(updateData.roomsList !== undefined ? updateData.roomsList : updateData.rooms);
+    updateData.roomsList = rList;
+    updateData.rooms = rList.length > 0 ? rList.join(', ') : '-';
+  }
 
   if ((req.user.isAdmin || req.user.isSuperAdmin) && updateData.consultantId) {
     const found = (db.users || []).find((u) => u.id === updateData.consultantId);
@@ -1866,6 +1934,225 @@ Yalnızca geçerli JSON döndür:
   }
 });
 
+// ===================================================
+// TKGM PARSEL SORGU PROXY & KOORDİNAT EŞLEŞTİRME
+// ===================================================
+const TKGM_BASE = 'https://cbsapi.tkgm.gov.tr/megsiswebapi.v3.1/api';
+const TKGM_HEADERS = {
+  Referer: 'https://parselsorgu.tkgm.gov.tr/',
+  Origin: 'https://parselsorgu.tkgm.gov.tr',
+  'User-Agent': 'Mozilla/5.0 AYSA-Portfoy/1.0'
+};
+const tkgmCache = {
+  iller: null,
+  ilceler: new Map(),
+  mahalleler: new Map()
+};
+
+function normalizeTkgmPlace(str) {
+  let s = trNormalize(str)
+    .replace(/\bmahallesi\b/g, '')
+    .replace(/\bmah\b\.?/g, '')
+    .replace(/\bmh\b\.?/g, '')
+    .replace(/\bkoyu\b/g, '')
+    .replace(/\bilcesi\b/g, '')
+    .replace(/[.,/\\-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (s === 'gop' || s === 'g o p') s = 'gaziosmanpasa';
+  return s;
+}
+
+function findTkgmMatch(features, queryStr) {
+  if (!Array.isArray(features) || !queryStr) return null;
+  const q = normalizeTkgmPlace(queryStr);
+  if (!q) return null;
+  // Exact normalized match first
+  let found = features.find((f) => normalizeTkgmPlace(f.properties && f.properties.text) === q);
+  if (found) return found;
+  // StartsWith or includes match
+  found = features.find((f) => {
+    const t = normalizeTkgmPlace(f.properties && f.properties.text);
+    return t && (t.startsWith(q) || q.startsWith(t) || t.includes(q));
+  });
+  return found || null;
+}
+
+async function fetchTkgmJson(url) {
+  const res = await fetch(url, {
+    headers: TKGM_HEADERS,
+    signal: AbortSignal.timeout(9000)
+  });
+  if (!res.ok) {
+    const err = new Error(`TKGM HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+async function getTkgmIller() {
+  if (tkgmCache.iller) return tkgmCache.iller;
+  const data = await fetchTkgmJson(`${TKGM_BASE}/idariYapi/ilListe`);
+  tkgmCache.iller = data.features || [];
+  return tkgmCache.iller;
+}
+
+async function getTkgmIlceler(ilId) {
+  if (tkgmCache.ilceler.has(ilId)) return tkgmCache.ilceler.get(ilId);
+  const data = await fetchTkgmJson(`${TKGM_BASE}/idariYapi/ilceListe/${ilId}`);
+  const list = data.features || [];
+  tkgmCache.ilceler.set(ilId, list);
+  return list;
+}
+
+async function getTkgmMahalleler(ilceId) {
+  if (tkgmCache.mahalleler.has(ilceId)) return tkgmCache.mahalleler.get(ilceId);
+  const data = await fetchTkgmJson(`${TKGM_BASE}/idariYapi/mahalleListe/${ilceId}`);
+  const list = data.features || [];
+  tkgmCache.mahalleler.set(ilceId, list);
+  return list;
+}
+
+function extractTkgmFeatureData(feature) {
+  if (!feature || !feature.geometry) return null;
+  const geom = feature.geometry;
+  let ring = [];
+  if (geom.type === 'Polygon' && Array.isArray(geom.coordinates) && Array.isArray(geom.coordinates[0])) {
+    ring = geom.coordinates[0];
+  } else if (geom.type === 'MultiPolygon' && Array.isArray(geom.coordinates) && Array.isArray(geom.coordinates[0]) && Array.isArray(geom.coordinates[0][0])) {
+    ring = geom.coordinates[0][0];
+  }
+
+  const polygonLatLng = ring
+    .filter((pt) => Array.isArray(pt) && pt.length >= 2)
+    .map((pt) => [Number(pt[1]), Number(pt[0])]);
+
+  let lat = null;
+  let lng = null;
+  if (polygonLatLng.length > 0) {
+    // Exclude closing duplicate vertex if present
+    const pts =
+      polygonLatLng.length > 1 &&
+      polygonLatLng[0][0] === polygonLatLng[polygonLatLng.length - 1][0] &&
+      polygonLatLng[0][1] === polygonLatLng[polygonLatLng.length - 1][1]
+        ? polygonLatLng.slice(0, -1)
+        : polygonLatLng;
+    const sum = pts.reduce((acc, p) => [acc[0] + p[0], acc[1] + p[1]], [0, 0]);
+    lat = Number((sum[0] / pts.length).toFixed(6));
+    lng = Number((sum[1] / pts.length).toFixed(6));
+  }
+
+  const props = feature.properties || {};
+  const alanRaw = String(props.alan || '').replace(/\./g, '').replace(',', '.');
+  const alanNum = Number(alanRaw) ? Math.round(Number(alanRaw)) : 0;
+
+  return {
+    lat,
+    lng,
+    parcelPolygon: polygonLatLng,
+    tkgmInfo: {
+      ilAd: props.ilAd || '',
+      ilceAd: props.ilceAd || '',
+      mahalleAd: props.mahalleAd || '',
+      adaNo: String(props.adaNo || ''),
+      parselNo: String(props.parselNo || ''),
+      alan: props.alan || '',
+      alanNum,
+      nitelik: props.nitelik || '',
+      mevkii: props.mevkii || '',
+      pafta: props.pafta || '',
+      zeminKmdurum: props.zeminKmdurum || '',
+      mahalleId: props.mahalleId || null
+    }
+  };
+}
+
+app.get('/api/tkgm/mahalleler', requireAuth, async (req, res) => {
+  const city = (req.query.city || 'Balıkesir').trim();
+  const district = (req.query.district || 'Altıeylül').trim();
+  try {
+    const iller = await getTkgmIller();
+    const il = findTkgmMatch(iller, city);
+    if (!il) return res.json({ mahalleler: [] });
+    const ilceler = await getTkgmIlceler(il.properties.id);
+    const ilce = findTkgmMatch(ilceler, district);
+    if (!ilce) return res.json({ mahalleler: [] });
+    const mahalleler = await getTkgmMahalleler(ilce.properties.id);
+    res.json({
+      il: il.properties.text,
+      ilce: ilce.properties.text,
+      mahalleler: mahalleler.map((m) => ({ id: m.properties.id, text: m.properties.text }))
+    });
+  } catch {
+    res.json({ mahalleler: [] });
+  }
+});
+
+app.get('/api/tkgm/parsel', requireAuth, async (req, res) => {
+  const city = (req.query.city || 'Balıkesir').trim();
+  const district = (req.query.district || 'Altıeylül').trim();
+  const neighborhood = (req.query.neighborhood || '').trim();
+  const ada = String(req.query.ada || '').trim();
+  const parsel = String(req.query.parsel || '').trim();
+
+  if (!neighborhood || !ada || !parsel) {
+    return res.status(400).json({ error: 'TKGM eşleştirmesi için Mahalle, Ada No ve Parsel No zorunludur.' });
+  }
+
+  try {
+    const iller = await getTkgmIller();
+    const il = findTkgmMatch(iller, city);
+    if (!il) return res.status(404).json({ error: `"${city}" ili TKGM sisteminde bulunamadı.` });
+
+    const ilceler = await getTkgmIlceler(il.properties.id);
+    const ilce = findTkgmMatch(ilceler, district);
+    if (!ilce) return res.status(404).json({ error: `"${district}" ilçesi (${il.properties.text}) TKGM sisteminde bulunamadı.` });
+
+    const mahalleler = await getTkgmMahalleler(ilce.properties.id);
+    const mah = findTkgmMatch(mahalleler, neighborhood);
+    if (!mah) {
+      return res.status(404).json({
+        error: `"${neighborhood}" mahallesi (${ilce.properties.text}) TKGM listesinde eşleşmedi. Mahalle adını tam yazmayı deneyin.`
+      });
+    }
+
+    const parselFeature = await fetchTkgmJson(
+      `${TKGM_BASE}/parsel/${mah.properties.id}/${encodeURIComponent(ada)}/${encodeURIComponent(parsel)}`
+    );
+    const extracted = extractTkgmFeatureData(parselFeature);
+    if (!extracted || extracted.lat === null) {
+      return res.status(404).json({ error: 'TKGM parsel geometrisi alınamadı.' });
+    }
+
+    res.json({ success: true, ...extracted });
+  } catch (err) {
+    if (err.status === 404) {
+      return res.status(404).json({ error: `${neighborhood} Ada: ${ada} / Parsel: ${parsel} TKGM kayıtlarında bulunamadı.` });
+    }
+    console.error('TKGM lookup error:', err.message);
+    res.status(502).json({
+      error: 'TKGM servisine şu anda ulaşılamıyor. Konumu haritadan manuel işaretleyebilirsiniz.'
+    });
+  }
+});
+
+app.get('/api/tkgm/by-coord', requireAuth, async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return res.status(400).json({ error: 'Geçersiz koordinat.' });
+  }
+  try {
+    const feature = await fetchTkgmJson(`${TKGM_BASE}/parsel/${lat}/${lng}/`);
+    const extracted = extractTkgmFeatureData(feature);
+    if (!extracted) return res.status(404).json({ error: 'Bu koordinatta parsel bulunamadı.' });
+    res.json({ success: true, ...extracted });
+  } catch (err) {
+    res.status(502).json({ error: 'TKGM koordinat sorgusu yanıt vermedi.' });
+  }
+});
+
 app.use('/api', (req, res) => {
   res.status(404).json({ error: 'Endpoint bulunamadı' });
 });
@@ -1898,4 +2185,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app, storage, initStorage: () => storage.initStorage(), readDB, writeDB, hashPassword, verifyPassword, calculateMatches };
+module.exports = { app, storage, initStorage: () => storage.initStorage(), readDB, writeDB, hashPassword, verifyPassword, calculateMatches, parseRoomsList, extractTkgmFeatureData, normalizeTkgmPlace };
