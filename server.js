@@ -1773,7 +1773,7 @@ Sayfadaki ana CSS seçicileri:
 body, .top-header, .brand-logo, .nav-tabs-wrapper, .tab-btn, .property-card, .card-price, .card-title, .card-location, .badge-tag, .btn-primary, .fab-btn, .demand-card, .murat-abi-banner
 
 Görevin:
-1) İstek renk, yazı, başlık, üst duyuru banner'ı, canlı saat (showLiveClock: true/false), üst bar özel rozet/HTML (customHeaderHtml), tema, kart görünümü/CSS, bakım modu, filigran, müşteri paylaşım ayarı veya örnek/test ilanı ekleme gibi canlı yapılabilecek bir şeyse "mode": "apply_live" seç ve değişiklikleri üret.
+1) İstek renk, yazı, başlık, üst duyuru banner'ı, canlı saat (sadece "showLiveClock": true/false kullan, saat için customHeaderHtml veya customCss YAZMA!), üst bar küçük rozeti ("customHeaderHtml"), tema, kart görünümü/CSS, bakım modu, filigran, müşteri paylaşım ayarı veya örnek/test ilanı ekleme gibi canlı yapılabilecek bir şeyse "mode": "apply_live" seç ve değişiklikleri üret.
 2) İstek yeni sayfa, harita entegrasyonu, Excel import, yeni backend özelliği gibi kaynak kod dosyası değişikliği gerektiriyorsa "mode": "queue_code_task" seç, nedenini kısaca açıkla ve "codeTaskTitle" doldur (kuyruğa kaydedilecek).
 
 Yalnızca geçerli JSON döndür:
@@ -2089,6 +2089,30 @@ app.get('/api/tkgm/mahalleler', requireAuth, async (req, res) => {
   }
 });
 
+async function scanTkgmNeighborhoodsForParcel(mahalleler, ada, parsel) {
+  if (!Array.isArray(mahalleler) || mahalleler.length === 0) return null;
+  const batchSize = 24;
+  for (let i = 0; i < mahalleler.length; i += batchSize) {
+    const batch = mahalleler.slice(i, i + batchSize);
+    const results = await Promise.all(
+      batch.map(async (m) => {
+        try {
+          const feat = await fetchTkgmJson(
+            `${TKGM_BASE}/parsel/${m.properties.id}/${encodeURIComponent(ada)}/${encodeURIComponent(parsel)}`
+          );
+          const ext = extractTkgmFeatureData(feat);
+          return ext && ext.lat !== null ? ext : null;
+        } catch {
+          return null;
+        }
+      })
+    );
+    const hit = results.find(Boolean);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 app.get('/api/tkgm/parsel', requireAuth, async (req, res) => {
   const city = (req.query.city || 'Balıkesir').trim();
   const district = (req.query.district || 'Altıeylül').trim();
@@ -2096,8 +2120,8 @@ app.get('/api/tkgm/parsel', requireAuth, async (req, res) => {
   const ada = String(req.query.ada || '').trim();
   const parsel = String(req.query.parsel || '').trim();
 
-  if (!neighborhood || !ada || !parsel) {
-    return res.status(400).json({ error: 'TKGM eşleştirmesi için Mahalle, Ada No ve Parsel No zorunludur.' });
+  if (!ada || !parsel) {
+    return res.status(400).json({ error: 'TKGM eşleştirmesi için Ada No ve Parsel No zorunludur.' });
   }
 
   try {
@@ -2106,30 +2130,53 @@ app.get('/api/tkgm/parsel', requireAuth, async (req, res) => {
     if (!il) return res.status(404).json({ error: `"${city}" ili TKGM sisteminde bulunamadı.` });
 
     const ilceler = await getTkgmIlceler(il.properties.id);
-    const ilce = findTkgmMatch(ilceler, district);
-    if (!ilce) return res.status(404).json({ error: `"${district}" ilçesi (${il.properties.text}) TKGM sisteminde bulunamadı.` });
+    const primaryIlce = findTkgmMatch(ilceler, district) || ilceler[0];
+    if (!primaryIlce) return res.status(404).json({ error: `"${district}" ilçesi TKGM sisteminde bulunamadı.` });
 
-    const mahalleler = await getTkgmMahalleler(ilce.properties.id);
-    const mah = findTkgmMatch(mahalleler, neighborhood);
-    if (!mah) {
-      return res.status(404).json({
-        error: `"${neighborhood}" mahallesi (${ilce.properties.text}) TKGM listesinde eşleşmedi. Mahalle adını tam yazmayı deneyin.`
-      });
+    const mahalleler = await getTkgmMahalleler(primaryIlce.properties.id);
+
+    // 1. Direct lookup if neighborhood matches
+    if (neighborhood) {
+      const directMah = findTkgmMatch(mahalleler, neighborhood);
+      if (directMah) {
+        try {
+          const parselFeature = await fetchTkgmJson(
+            `${TKGM_BASE}/parsel/${directMah.properties.id}/${encodeURIComponent(ada)}/${encodeURIComponent(parsel)}`
+          );
+          const extracted = extractTkgmFeatureData(parselFeature);
+          if (extracted && extracted.lat !== null) {
+            return res.json({ success: true, autoMatched: false, ...extracted });
+          }
+        } catch (err) {
+          if (err.status !== 404) throw err;
+        }
+      }
     }
 
-    const parselFeature = await fetchTkgmJson(
-      `${TKGM_BASE}/parsel/${mah.properties.id}/${encodeURIComponent(ada)}/${encodeURIComponent(parsel)}`
-    );
-    const extracted = extractTkgmFeatureData(parselFeature);
-    if (!extracted || extracted.lat === null) {
-      return res.status(404).json({ error: 'TKGM parsel geometrisi alınamadı.' });
+    // 2. Smart fallback: scan all neighborhoods in the district
+    const scannedPrimary = await scanTkgmNeighborhoodsForParcel(mahalleler, ada, parsel);
+    if (scannedPrimary) {
+      return res.json({ success: true, autoMatched: true, ...scannedPrimary });
     }
 
-    res.json({ success: true, ...extracted });
+    // 3. For Balikesir central districts (Altieylul <-> Karesi), also check the sibling district
+    const normDist = normalizeTkgmPlace(primaryIlce.properties.text);
+    if (normDist === 'altieylul' || normDist === 'karesi') {
+      const siblingName = normDist === 'altieylul' ? 'karesi' : 'altieylul';
+      const siblingIlce = findTkgmMatch(ilceler, siblingName);
+      if (siblingIlce) {
+        const siblingMahs = await getTkgmMahalleler(siblingIlce.properties.id);
+        const scannedSibling = await scanTkgmNeighborhoodsForParcel(siblingMahs, ada, parsel);
+        if (scannedSibling) {
+          return res.json({ success: true, autoMatched: true, ...scannedSibling });
+        }
+      }
+    }
+
+    return res.status(404).json({
+      error: `Ada: ${ada} / Parsel: ${parsel} (${il.properties.text}) TKGM kayıtlarında bulunamadı. Konumu haritadan manuel işaretleyebilirsiniz.`
+    });
   } catch (err) {
-    if (err.status === 404) {
-      return res.status(404).json({ error: `${neighborhood} Ada: ${ada} / Parsel: ${parsel} TKGM kayıtlarında bulunamadı.` });
-    }
     console.error('TKGM lookup error:', err.message);
     res.status(502).json({
       error: 'TKGM servisine şu anda ulaşılamıyor. Konumu haritadan manuel işaretleyebilirsiniz.'

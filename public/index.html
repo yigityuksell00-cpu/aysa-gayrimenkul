@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="/style.css?v=3.6">
+  <link rel="stylesheet" href="/style.css?v=3.7">
   <style id="dev-custom-css"></style>
 </head>
 <body>
@@ -436,9 +436,19 @@
               <textarea class="form-textarea dev-code-editor" id="dev-cfg-css" rows="4" placeholder="/* Örn: .property-card { border-radius: 18px; } */"></textarea>
             </div>
 
-            <button type="submit" class="btn-primary" style="align-self: flex-start;">
-              💾 Canlı Ayarları Uygula
-            </button>
+            <div class="form-group">
+              <label>🧩 Üst Bar Özel HTML (Boş bırakılması önerilir)</label>
+              <input type="text" class="form-input dev-code-editor" id="dev-cfg-header-html" placeholder="Boş bırakın veya kısa rozet ekleyin">
+            </div>
+
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              <button type="submit" class="btn-primary">
+                💾 Canlı Ayarları Uygula
+              </button>
+              <button type="button" class="btn-secondary-outline" onclick="resetDevVisualCustomizations()">
+                🧹 Özel CSS / Header'ı Sıfırla
+              </button>
+            </div>
           </form>
         </div>
 
@@ -707,32 +717,58 @@
           <div class="form-row">
             <div class="form-group">
               <label>İlçe *</label>
-              <input type="text" class="form-input" id="lf-district" value="Altıeylül" required>
+              <input type="text" class="form-input" id="lf-district" list="balikesir-district-datalist" value="Altıeylül" onchange="loadTkgmMahalleDatalist()" required>
+              <datalist id="balikesir-district-datalist">
+                <option value="Altıeylül">
+                <option value="Karesi">
+                <option value="Edremit">
+                <option value="Bandırma">
+                <option value="Ayvalık">
+                <option value="Burhaniye">
+                <option value="Bigadiç">
+                <option value="Gönen">
+                <option value="Susurluk">
+                <option value="Erdek">
+                <option value="Gömeç">
+                <option value="Havran">
+                <option value="İvrindi">
+                <option value="Dursunbey">
+                <option value="Kepsut">
+                <option value="Manyas">
+                <option value="Savaştepe">
+                <option value="Sındırgı">
+                <option value="Balya">
+                <option value="Marmara">
+              </datalist>
             </div>
             <div class="form-group">
               <label>Mahalle *</label>
-              <input type="text" class="form-input" id="lf-neighborhood" placeholder="Örn: GOP Mh., Köseler Mh." required>
+              <input type="text" class="form-input" id="lf-neighborhood" list="tkgm-mahalle-datalist" placeholder="Örn: Bahçelievler, Köseler" required>
+              <datalist id="tkgm-mahalle-datalist"></datalist>
             </div>
           </div>
 
           <div class="parsel-box-highlight">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-              <strong style="color: var(--primary-light); font-size: 0.85rem;">📐 Tapu & TKGM Parsel Eşleştirme</strong>
+              <strong style="color: var(--primary-light); font-size: 0.85rem;">📐 Tapu & TKGM Eşleştirme</strong>
               <a href="https://parselsorgu.tkgm.gov.tr/" target="_blank" style="font-size: 0.76rem; color: #94a3b8; text-decoration: none;">Resmi TKGM Sitesi ↗</a>
             </div>
             <div class="form-row">
               <div class="form-group">
                 <label>Ada No</label>
-                <input type="text" class="form-input" id="lf-ada" placeholder="Örn: 113">
+                <input type="text" class="form-input" id="lf-ada" placeholder="Örn: 8562">
               </div>
               <div class="form-group">
                 <label>Parsel No</label>
-                <input type="text" class="form-input" id="lf-parsel" placeholder="Örn: 5">
+                <input type="text" class="form-input" id="lf-parsel" placeholder="Örn: 10" onblur="autoLookupTkgmIfReady()">
               </div>
             </div>
-            <button type="button" id="btn-tkgm-lookup" class="parsel-btn-tkgm" onclick="lookupTkgmInForm()">
+            <button type="button" id="btn-tkgm-lookup" class="parsel-btn-tkgm" onclick="lookupTkgmInForm(false)">
               🔍 TKGM'den Eşleştir & Haritada Göster
             </button>
+            <div style="font-size: 0.75rem; color: #94a3b8;">
+              Mahalle bilmeseniz bile Ada ve Parsel numarasını girip eşleştir diyebilirsiniz.
+            </div>
             <div id="lf-tkgm-result" class="tkgm-result-badge" style="display: none;"></div>
           </div>
 
@@ -888,6 +924,6 @@
   <!-- PRINT CONTAINER -->
   <div id="print-container"></div>
 
-  <script src="/app.js?v=3.6"></script>
+  <script src="/app.js?v=3.7"></script>
 </body>
 </html>

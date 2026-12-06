@@ -234,7 +234,10 @@ function updateLiveClockState(enabled) {
   }
   const tick = () => {
     const now = new Date();
-    clockEl.innerText = '🕒 ' + now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const isNarrow = window.innerWidth < 640;
+    clockEl.innerText = isNarrow
+      ? now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+      : '🕒 ' + now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   };
   tick();
   clockEl.style.display = 'inline-flex';
@@ -1403,6 +1406,7 @@ function openAddListingModal() {
   }
   handleListingTypeChange();
   renderListingPhotoPreviews();
+  loadTkgmMahalleDatalist();
   openModal('modal-listing-form');
   setTimeout(() => initFormMapPicker(), 180);
 }
@@ -1461,6 +1465,7 @@ function openEditListingModal(id) {
   handleListingTypeChange();
   state.listingPhotos = Array.isArray(item.photos) ? [...item.photos] : [];
   renderListingPhotoPreviews();
+  loadTkgmMahalleDatalist();
   openModal('modal-listing-form');
   setTimeout(() => initFormMapPicker(), 180);
 }
@@ -2285,6 +2290,8 @@ async function loadDevOverview() {
       document.getElementById('dev-cfg-client-share').checked = cfg.clientShareEnabled !== false;
       document.getElementById('dev-cfg-clock').checked = !!cfg.showLiveClock;
       document.getElementById('dev-cfg-css').value = cfg.customCss || '';
+      const hdrInp = document.getElementById('dev-cfg-header-html');
+      if (hdrInp) hdrInp.value = cfg.customHeaderHtml || '';
     }
 
     // Gemini Key Status & Dev Requests Queue
@@ -2357,6 +2364,7 @@ async function saveDevConfig(e) {
     watermarkEnabled: document.getElementById('dev-cfg-watermark').checked,
     clientShareEnabled: document.getElementById('dev-cfg-client-share').checked,
     showLiveClock: document.getElementById('dev-cfg-clock').checked,
+    customHeaderHtml: (document.getElementById('dev-cfg-header-html') ? document.getElementById('dev-cfg-header-html').value : ''),
     customCss: document.getElementById('dev-cfg-css').value
   };
 
@@ -2373,6 +2381,28 @@ async function saveDevConfig(e) {
       loadDevOverview();
     } else {
       showToast('Hata', data.error || 'Ayarlar kaydedilemedi.', '⚠️');
+    }
+  } catch {}
+}
+
+async function resetDevVisualCustomizations() {
+  if (!confirm('Özel CSS, özel üst bar HTML ve duyuru bannerı sıfırlansın mı?')) return;
+  try {
+    const res = await apiFetch('/api/dev/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customCss: '',
+        customHeaderHtml: '',
+        globalBannerText: '',
+        primaryColor: '#1b75bb'
+      })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      applySystemConfig(data.systemConfig);
+      showToast('Sıfırlandı', 'Tema ve üst bar varsayılan düzene döndü.', '🧹');
+      loadDevOverview();
     }
   } catch {}
 }
@@ -2933,7 +2963,28 @@ function clearListingLocation() {
   updateFormMapVisual();
 }
 
-async function lookupTkgmInForm() {
+async function loadTkgmMahalleDatalist() {
+  const district = (document.getElementById('lf-district') ? document.getElementById('lf-district').value : 'Altıeylül').trim();
+  const dl = document.getElementById('tkgm-mahalle-datalist');
+  if (!dl) return;
+  try {
+    const res = await apiFetch('/api/tkgm/mahalleler?city=Balıkesir&district=' + encodeURIComponent(district || 'Altıeylül'));
+    const data = await res.json();
+    if (res.ok && Array.isArray(data.mahalleler)) {
+      dl.innerHTML = data.mahalleler.map((m) => `<option value="${escapeHtml(m.text)}">`).join('');
+    }
+  } catch {}
+}
+
+function autoLookupTkgmIfReady() {
+  const ada = (document.getElementById('lf-ada').value || '').trim();
+  const parsel = (document.getElementById('lf-parsel').value || '').trim();
+  if (ada && parsel && state.lfLocation.lat === null) {
+    lookupTkgmInForm(true);
+  }
+}
+
+async function lookupTkgmInForm(silent = false) {
   const district = (document.getElementById('lf-district').value || 'Altıeylül').trim();
   const neighborhood = (document.getElementById('lf-neighborhood').value || '').trim();
   const ada = (document.getElementById('lf-ada').value || '').trim();
@@ -2941,15 +2992,17 @@ async function lookupTkgmInForm() {
   const btn = document.getElementById('btn-tkgm-lookup');
   const resultBox = document.getElementById('lf-tkgm-result');
 
-  if (!neighborhood || !ada || !parsel) {
-    showToast('Eksik Bilgi', 'TKGM eşleştirmesi için Mahalle, Ada No ve Parsel No giriniz.', '⚠️');
+  if (!ada || !parsel) {
+    if (!silent) {
+      showToast('Eksik Bilgi', 'TKGM eşleştirmesi için Ada No ve Parsel No giriniz.', '⚠️');
+    }
     return;
   }
 
   const origText = btn.innerText;
   btn.disabled = true;
   btn.innerText = '⏳ TKGM Sorgulanıyor...';
-  if (resultBox) resultBox.style.display = 'none';
+  if (resultBox && !silent) resultBox.style.display = 'none';
 
   try {
     const params = new URLSearchParams({
@@ -2962,7 +3015,9 @@ async function lookupTkgmInForm() {
     const res = await apiFetch('/api/tkgm/parsel?' + params.toString());
     const data = await res.json();
     if (!res.ok || !data.success) {
-      showToast('TKGM Eşleşmedi', data.error || 'Parsel bulunamadı.', '⚠️');
+      if (!silent) {
+        showToast('TKGM Eşleşmedi', data.error || 'Parsel bulunamadı.', '⚠️');
+      }
       return;
     }
 
@@ -2972,7 +3027,17 @@ async function lookupTkgmInForm() {
     state.lfLocation.tkgmInfo = data.tkgmInfo;
     document.getElementById('lf-coords-input').value = `${data.lat}, ${data.lng}`;
 
-    // If Arsa/Tarla and m2 is empty, auto-fill from TKGM official area
+    // Auto-fill District & Neighborhood from official TKGM record if empty or auto-matched
+    if (data.tkgmInfo) {
+      if (data.tkgmInfo.ilceAd && (data.autoMatched || !district)) {
+        document.getElementById('lf-district').value = data.tkgmInfo.ilceAd;
+      }
+      if (data.tkgmInfo.mahalleAd && (data.autoMatched || !neighborhood)) {
+        document.getElementById('lf-neighborhood').value = data.tkgmInfo.mahalleAd;
+      }
+    }
+
+    // Auto-fill m2 for Arsa/Tarla when empty
     const type = document.getElementById('lf-type').value;
     if ((type === 'Arsa' || type === 'Tarla') && data.tkgmInfo && data.tkgmInfo.alanNum > 0) {
       const m2Input = document.getElementById('lf-m2');
@@ -2987,9 +3052,11 @@ async function lookupTkgmInForm() {
     }
 
     updateFormMapVisual();
-    showToast('TKGM Eşleşti', 'Parsel konumu ve sınırı haritaya eklendi.', '📐');
+    showToast('TKGM Eşleşti', `${data.tkgmInfo ? data.tkgmInfo.mahalleAd : ''} parsel haritaya çizildi.`, '📐');
   } catch {
-    showToast('Bağlantı Hatası', 'TKGM sorgusu sırasında hata oluştu.', '⚠️');
+    if (!silent) {
+      showToast('Bağlantı Hatası', 'TKGM sorgusu sırasında hata oluştu.', '⚠️');
+    }
   } finally {
     btn.disabled = false;
     btn.innerText = origText;

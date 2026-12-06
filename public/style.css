@@ -72,14 +72,31 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .brand-section {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   cursor: pointer;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.brand-title {
+  min-width: 0;
+}
+
+.brand-title h1 {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .brand-logo {
@@ -89,16 +106,7 @@ body {
   object-fit: cover;
   border: 2px solid var(--primary);
   box-shadow: 0 0 14px var(--primary-glow);
-}
-
-.brand-title h1 {
-  font-size: 1.15rem;
-  font-weight: 800;
-  letter-spacing: -0.5px;
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-shrink: 0;
 }
 
 .brand-title .badge-sub {
@@ -112,7 +120,38 @@ body {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+#custom-header-slot {
+  display: flex;
+  align-items: center;
+  max-width: 180px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .header-actions {
+    gap: 6px;
+  }
+  .live-clock-pill {
+    font-size: 0.72rem;
+    padding: 4px 7px;
+  }
+  .user-badge-pill {
+    padding: 4px 8px;
+    font-size: 0.76rem;
+  }
+  .logout-btn {
+    padding: 5px 9px;
+    font-size: 0.74rem;
+  }
+  #custom-header-slot {
+    display: none !important;
+  }
 }
 
 .user-selector-wrapper {
@@ -1170,7 +1209,17 @@ body {
     font-size: 0.95rem;
   }
 
-  .brand-title .badge-sub {
+  .brand-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--primary);
+  box-shadow: 0 0 14px var(--primary-glow);
+  flex-shrink: 0;
+}
+
+.brand-title .badge-sub {
     display: none !important;
   }
 
