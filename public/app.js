@@ -1135,7 +1135,7 @@ function renderStories() {
 // --- RENDER LISTINGS ---
 function canModifyItem(item) {
   if (!state.currentUser || !item) return false;
-  if (state.currentUser.isAdmin) return true;
+  if (state.currentUser.isAdmin || state.currentUser.isSuperAdmin) return true;
   return item.createdByUserId === state.currentUser.id || item.consultantId === state.currentUser.id;
 }
 
@@ -1253,7 +1253,15 @@ function getFilteredDemands() {
   const fCons = cEl ? cEl.value : 'all';
 
   return (state.demands || []).filter((d) => {
-    if (fType !== 'all' && trNormalize(d.type) !== trNormalize(fType)) return false;
+    if (fType !== 'all') {
+      const dt = trNormalize(d.type);
+      const ft = trNormalize(fType);
+      if (ft === 'arsa') {
+        if (dt !== 'arsa' && dt !== 'tarla') return false;
+      } else if (dt !== ft) {
+        return false;
+      }
+    }
     if (fStatus !== 'all' && trNormalize(d.status) !== trNormalize(fStatus)) return false;
     if (fCons !== 'all' && d.consultantId !== fCons && d.createdByUserId !== fCons) return false;
     if (q) {
@@ -1746,7 +1754,7 @@ function openAddListingModal() {
 }
 
 function openEditListingModal(id) {
-  const item = state.listings.find(l => l.id === id);
+  const item = state.listings.find(l => l.id === id) || (state.lastOpenedListing && state.lastOpenedListing.id === id ? state.lastOpenedListing : null);
   if (!item) return;
 
   closeModal('modal-listing-detail');
@@ -2190,9 +2198,19 @@ async function deleteDemand(id) {
 }
 
 // --- LISTING DETAIL MODAL ---
-function openListingDetail(id) {
-  const item = state.listings.find(l => l.id === id);
-  if (!item) return;
+async function openListingDetail(id) {
+  let item = state.listings.find(l => l.id === id);
+  if (!item) {
+    try {
+      const res = await apiFetch(`/api/listings/${encodeURIComponent(id)}`);
+      if (res.ok) item = await res.json();
+    } catch {}
+  }
+  if (!item) {
+    showToast('Bulunamadı', 'İlan bulunamadı veya yayından kaldırıldı.', '⚠️');
+    return;
+  }
+  state.lastOpenedListing = item;
 
   const content = document.getElementById('detail-modal-content');
   const photos = Array.isArray(item.photos) ? item.photos : [];
@@ -2416,7 +2434,7 @@ async function copyTextToClipboard(text) {
 
 // --- PDF PRINTING ---
 function printSingleListingPDF(listingId) {
-  const item = state.listings.find(l => l.id === listingId);
+  const item = state.listings.find(l => l.id === listingId) || (state.lastOpenedListing && state.lastOpenedListing.id === listingId ? state.lastOpenedListing : null);
   if (!item) return;
 
   const printDiv = document.getElementById('print-container');
@@ -2534,7 +2552,7 @@ async function printAllPortfolioPDF() {
             <td>${escapeHtml(l.status)}</td>
             <td>${escapeHtml(l.neighborhood)}</td>
             <td>${escapeHtml(l.ada || '-')}/${escapeHtml(l.parsel || '-')}</td>
-            <td>${l.m2} m²</td>
+            <td>${escapeHtml(formatListingM2Short(l))}</td>
             <td style="font-weight: bold; color: #1b75bb;">${formatTL(l.price)}</td>
             <td>${escapeHtml(l.consultantName)}</td>
           </tr>

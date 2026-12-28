@@ -433,6 +433,11 @@ async function runTests() {
     const missingIds = jsIds.filter(id => !htmlIds.has(id) && !dynamicIds.has(id));
     check(`All ${jsIds.length} static DOM IDs in app.js exist in index.html (missing: ${missingIds.join(',') || 'none'})`, missingIds.length === 0);
 
+    const fnDefs = new Set([...js.matchAll(/(?:async\s+)?function\s+([a-zA-Z0-9_]+)\s*\(/g)].map(m => m[1]));
+    const htmlCalls = [...new Set([...html.matchAll(/on(?:click|submit|change|input|blur)="([a-zA-Z0-9_]+)\(/g)].map(m => m[1]))];
+    const missingHandlers = htmlCalls.filter(f => !fnDefs.has(f));
+    check(`All ${htmlCalls.length} inline HTML handlers exist in app.js (missing: ${missingHandlers.join(',') || 'none'})`, missingHandlers.length === 0);
+
     console.log(`\nALL ${passed} TESTS PASSED!`);
   } finally {
     server.close();
