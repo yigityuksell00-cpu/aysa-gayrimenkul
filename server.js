@@ -674,6 +674,10 @@ function calculateMatches(listings, demands) {
 // PUBLIC ENDPOINTS
 // ===================================================
 
+app.get('/ping', (req, res) => {
+  res.status(200).send('ok');
+});
+
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
@@ -1051,7 +1055,22 @@ app.delete('/api/notifications/:id', requireAuth, requireAdmin, async (req, res)
 
 app.get('/api/listings', requireAuth, (req, res) => {
   let list = [...(req.db.listings || [])];
-  const { search, type, status, consultantId, minPrice, maxPrice, sort } = req.query;
+  const {
+    search,
+    type,
+    status,
+    district,
+    neighborhood,
+    consultantId,
+    minPrice,
+    maxPrice,
+    minM2,
+    maxM2,
+    rooms,
+    onlyWithPhoto,
+    onlyWithMap,
+    sort
+  } = req.query;
 
   if (search) {
     const q = trNormalize(search);
@@ -1064,21 +1083,59 @@ app.get('/api/listings', requireAuth, (req, res) => {
         String(item.parsel || '').includes(search.trim()) ||
         trNormalize(item.consultantName).includes(q) ||
         trNormalize(item.createdByName).includes(q) ||
+        trNormalize(item.internalNotes).includes(q) ||
         trNormalize(item.type).includes(q)
     );
   }
 
   if (type && type !== 'all') list = list.filter((item) => trNormalize(item.type) === trNormalize(type));
   if (status && status !== 'all') list = list.filter((item) => trNormalize(item.status) === trNormalize(status));
+  if (district && district !== 'all') {
+    const dNorm = trNormalize(district);
+    list = list.filter((item) => trNormalize(item.district).includes(dNorm));
+  }
+  if (neighborhood) {
+    const nNorm = trNormalize(neighborhood);
+    list = list.filter((item) => trNormalize(item.neighborhood).includes(nNorm));
+  }
   if (consultantId && consultantId !== 'all') {
     list = list.filter((item) => item.consultantId === consultantId || item.createdByUserId === consultantId);
   }
-  if (minPrice) list = list.filter((item) => item.price >= Number(minPrice));
-  if (maxPrice) list = list.filter((item) => item.price <= Number(maxPrice));
+  if (minPrice) list = list.filter((item) => (Number(item.price) || 0) >= Number(minPrice));
+  if (maxPrice) list = list.filter((item) => (Number(item.price) || 0) <= Number(maxPrice));
+
+  if (minM2) {
+    list = list.filter((item) => (Number(item.m2Brut || item.m2Net || item.m2) || 0) >= Number(minM2));
+  }
+  if (maxM2) {
+    list = list.filter((item) => (Number(item.m2Net || item.m2Brut || item.m2) || 0) <= Number(maxM2));
+  }
+
+  if (rooms && rooms !== 'all') {
+    const wantedRooms = parseRoomsList(rooms);
+    if (wantedRooms.length > 0) {
+      list = list.filter((item) => {
+        const itemRooms = parseRoomsList(item.roomsList || item.rooms);
+        return wantedRooms.some((wr) => itemRooms.some((ir) => trNormalize(wr) === trNormalize(ir)));
+      });
+    }
+  }
+
+  if (onlyWithPhoto === '1' || onlyWithPhoto === 'true') {
+    list = list.filter((item) => Array.isArray(item.photos) && item.photos.length > 0);
+  }
+  if (onlyWithMap === '1' || onlyWithMap === 'true') {
+    list = list.filter(
+      (item) =>
+        (item.lat !== null && item.lat !== undefined && item.lng !== null && item.lng !== undefined) ||
+        (Array.isArray(item.parcelPolygon) && item.parcelPolygon.length > 0)
+    );
+  }
 
   if (sort === 'price_asc') list.sort((a, b) => a.price - b.price);
   else if (sort === 'price_desc') list.sort((a, b) => b.price - a.price);
   else if (sort === 'm2_desc') list.sort((a, b) => (b.m2Brut || b.m2Net || b.m2 || 0) - (a.m2Brut || a.m2Net || a.m2 || 0));
+  else if (sort === 'm2_asc') list.sort((a, b) => (a.m2Brut || a.m2Net || a.m2 || 0) - (b.m2Brut || b.m2Net || b.m2 || 0));
   else list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
   res.json(list);

@@ -25,10 +25,20 @@ const state = {
   backupStatus: null,
   activeTab: 'havuz',
   havuzViewMode: 'list',
+  demandViewMode: 'list',
   filters: {
     search: '',
     type: 'all',
     status: 'all',
+    district: 'all',
+    neighborhood: '',
+    minPrice: 0,
+    maxPrice: 0,
+    minM2: 0,
+    maxM2: 0,
+    rooms: [],
+    onlyWithPhoto: false,
+    onlyWithMap: false,
     consultantId: 'all',
     sort: 'newest'
   },
@@ -557,6 +567,14 @@ function populateConsultantDropdowns() {
     filterSel.value = prevVal;
   }
 
+  const dFilterSel = document.getElementById('demand-filter-consultant');
+  if (dFilterSel) {
+    const prevD = dFilterSel.value || 'all';
+    dFilterSel.innerHTML = '<option value="all">👤 Tüm Danışmanlar</option>' +
+      state.users.map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)}</option>`).join('');
+    dFilterSel.value = prevD;
+  }
+
   const lfSel = document.getElementById('lf-consultant');
   const lfGroup = document.getElementById('lf-consultant-group');
   if (lfSel && state.currentUser) {
@@ -587,6 +605,17 @@ async function loadListings() {
     const params = new URLSearchParams();
     if (state.filters.type !== 'all') params.set('type', state.filters.type);
     if (state.filters.status !== 'all') params.set('status', state.filters.status);
+    if (state.filters.district && state.filters.district !== 'all') params.set('district', state.filters.district);
+    if (state.filters.neighborhood) params.set('neighborhood', state.filters.neighborhood);
+    if (state.filters.minPrice > 0) params.set('minPrice', String(state.filters.minPrice));
+    if (state.filters.maxPrice > 0) params.set('maxPrice', String(state.filters.maxPrice));
+    if (state.filters.minM2 > 0) params.set('minM2', String(state.filters.minM2));
+    if (state.filters.maxM2 > 0) params.set('maxM2', String(state.filters.maxM2));
+    if (Array.isArray(state.filters.rooms) && state.filters.rooms.length > 0) {
+      params.set('rooms', state.filters.rooms.join(','));
+    }
+    if (state.filters.onlyWithPhoto) params.set('onlyWithPhoto', '1');
+    if (state.filters.onlyWithMap) params.set('onlyWithMap', '1');
     if (state.filters.consultantId !== 'all') params.set('consultantId', state.filters.consultantId);
     if (state.filters.search) params.set('search', state.filters.search);
     if (state.filters.sort) params.set('sort', state.filters.sort);
@@ -596,6 +625,7 @@ async function loadListings() {
     renderListings();
     renderStories();
     updateBadges();
+    renderActiveFilterPills();
     if (state.havuzViewMode === 'map') {
       renderHavuzMap();
     }
@@ -838,6 +868,60 @@ function setChipFilter(key, value, el) {
   loadListings();
 }
 
+function toggleAdvancedFilterPanel(forceState) {
+  const panel = document.getElementById('sahibinden-filter-panel');
+  const btn = document.getElementById('btn-toggle-adv-filter');
+  if (!panel) return;
+  const shouldOpen = forceState !== undefined ? forceState : panel.style.display === 'none';
+  panel.style.display = shouldOpen ? 'block' : 'none';
+  if (btn) btn.classList.toggle('active', shouldOpen);
+}
+
+let advFilterTimer = null;
+function handleFilterInputDebounced() {
+  clearTimeout(advFilterTimer);
+  advFilterTimer = setTimeout(() => {
+    applyFilterControls();
+  }, 240);
+}
+
+function toggleFilterRoomChip(roomVal, btn) {
+  if (!Array.isArray(state.filters.rooms)) state.filters.rooms = [];
+  const idx = state.filters.rooms.indexOf(roomVal);
+  if (idx >= 0) {
+    state.filters.rooms.splice(idx, 1);
+    if (btn) btn.classList.remove('active');
+  } else {
+    state.filters.rooms.push(roomVal);
+    if (btn) btn.classList.add('active');
+  }
+  updateFilterResetButton();
+  loadListings();
+}
+
+function applyFilterControls() {
+  const distEl = document.getElementById('filter-district');
+  const neighEl = document.getElementById('filter-neighborhood');
+  const minPEl = document.getElementById('filter-min-price');
+  const maxPEl = document.getElementById('filter-max-price');
+  const minM2El = document.getElementById('filter-min-m2');
+  const maxM2El = document.getElementById('filter-max-m2');
+  const photoEl = document.getElementById('filter-only-photo');
+  const mapEl = document.getElementById('filter-only-map');
+
+  state.filters.district = distEl ? distEl.value : 'all';
+  state.filters.neighborhood = neighEl ? neighEl.value.trim() : '';
+  state.filters.minPrice = minPEl ? parseMoneyValue(minPEl.value) : 0;
+  state.filters.maxPrice = maxPEl ? parseMoneyValue(maxPEl.value) : 0;
+  state.filters.minM2 = minM2El ? (Number(minM2El.value) || 0) : 0;
+  state.filters.maxM2 = maxM2El ? (Number(maxM2El.value) || 0) : 0;
+  state.filters.onlyWithPhoto = !!(photoEl && photoEl.checked);
+  state.filters.onlyWithMap = !!(mapEl && mapEl.checked);
+
+  updateFilterResetButton();
+  loadListings();
+}
+
 function handleConsultantFilterChange() {
   state.filters.consultantId = document.getElementById('filter-consultant').value;
   updateFilterResetButton();
@@ -849,12 +933,25 @@ function handleSortChange() {
   loadListings();
 }
 
+function countAdvancedFilters() {
+  let c = 0;
+  if (state.filters.district && state.filters.district !== 'all') c++;
+  if (state.filters.neighborhood) c++;
+  if (state.filters.minPrice > 0 || state.filters.maxPrice > 0) c++;
+  if (state.filters.minM2 > 0 || state.filters.maxM2 > 0) c++;
+  if (Array.isArray(state.filters.rooms) && state.filters.rooms.length > 0) c++;
+  if (state.filters.onlyWithPhoto) c++;
+  if (state.filters.onlyWithMap) c++;
+  return c;
+}
+
 function isAnyFilterActive() {
   return (
     state.filters.type !== 'all' ||
     state.filters.status !== 'all' ||
     state.filters.consultantId !== 'all' ||
-    (state.filters.search && state.filters.search.length > 0)
+    (state.filters.search && state.filters.search.length > 0) ||
+    countAdvancedFilters() > 0
   );
 }
 
@@ -862,26 +959,140 @@ function updateFilterResetButton() {
   const active = isAnyFilterActive();
   const chipAll = document.getElementById('chip-all');
   const btnClear = document.getElementById('btn-clear-filters');
+  const advBadge = document.getElementById('adv-filter-badge');
+  const advCount = countAdvancedFilters();
+
   if (chipAll) chipAll.classList.toggle('active', !active);
   if (btnClear) btnClear.style.display = active ? 'inline-block' : 'none';
+  if (advBadge) {
+    advBadge.innerText = advCount;
+    advBadge.style.display = advCount > 0 ? 'inline-block' : 'none';
+  }
+}
+
+function renderActiveFilterPills() {
+  const wrap = document.getElementById('active-filter-pills');
+  if (!wrap) return;
+  const pills = [];
+  if (state.filters.type !== 'all') pills.push({ key: 'type', label: `Kategori: ${state.filters.type}` });
+  if (state.filters.status !== 'all') pills.push({ key: 'status', label: `Durum: ${state.filters.status}` });
+  if (state.filters.district !== 'all') pills.push({ key: 'district', label: `İlçe: ${state.filters.district}` });
+  if (state.filters.neighborhood) pills.push({ key: 'neighborhood', label: `Mahalle: ${state.filters.neighborhood}` });
+  if (state.filters.minPrice > 0 || state.filters.maxPrice > 0) {
+    const minTxt = state.filters.minPrice > 0 ? formatTL(state.filters.minPrice) : '0 ₺';
+    const maxTxt = state.filters.maxPrice > 0 ? formatTL(state.filters.maxPrice) : '∞';
+    pills.push({ key: 'price', label: `Fiyat: ${minTxt} - ${maxTxt}` });
+  }
+  if (state.filters.minM2 > 0 || state.filters.maxM2 > 0) {
+    pills.push({ key: 'm2', label: `Alan: ${state.filters.minM2 || 0} - ${state.filters.maxM2 || '∞'} m²` });
+  }
+  if (Array.isArray(state.filters.rooms) && state.filters.rooms.length > 0) {
+    pills.push({ key: 'rooms', label: `Oda: ${state.filters.rooms.join(', ')}` });
+  }
+  if (state.filters.onlyWithPhoto) pills.push({ key: 'photo', label: '📷 Fotoğraflı' });
+  if (state.filters.onlyWithMap) pills.push({ key: 'map', label: '📍 Konumlu' });
+  if (state.filters.consultantId !== 'all') {
+    const u = state.users.find(x => x.id === state.filters.consultantId);
+    pills.push({ key: 'consultant', label: `Danışman: ${u ? u.name : state.filters.consultantId}` });
+  }
+
+  if (pills.length === 0) {
+    wrap.style.display = 'none';
+    wrap.innerHTML = '';
+    return;
+  }
+
+  wrap.style.display = 'flex';
+  wrap.innerHTML = pills.map(p => `
+    <span class="active-pill" onclick="removeSingleFilter('${escapeHtml(p.key)}')">
+      ${escapeHtml(p.label)} <strong>✕</strong>
+    </span>
+  `).join('');
+}
+
+function removeSingleFilter(key) {
+  if (key === 'type') {
+    state.filters.type = 'all';
+    document.querySelectorAll('.chip-item[data-type]').forEach(c => c.classList.remove('active'));
+  } else if (key === 'status') {
+    state.filters.status = 'all';
+    document.querySelectorAll('.chip-item[data-status]').forEach(c => c.classList.remove('active'));
+  } else if (key === 'district') {
+    state.filters.district = 'all';
+    const el = document.getElementById('filter-district');
+    if (el) el.value = 'all';
+  } else if (key === 'neighborhood') {
+    state.filters.neighborhood = '';
+    const el = document.getElementById('filter-neighborhood');
+    if (el) el.value = '';
+  } else if (key === 'price') {
+    state.filters.minPrice = 0;
+    state.filters.maxPrice = 0;
+    const minP = document.getElementById('filter-min-price');
+    const maxP = document.getElementById('filter-max-price');
+    if (minP) minP.value = '';
+    if (maxP) maxP.value = '';
+  } else if (key === 'm2') {
+    state.filters.minM2 = 0;
+    state.filters.maxM2 = 0;
+    const minM = document.getElementById('filter-min-m2');
+    const maxM = document.getElementById('filter-max-m2');
+    if (minM) minM.value = '';
+    if (maxM) maxM.value = '';
+  } else if (key === 'rooms') {
+    state.filters.rooms = [];
+    document.querySelectorAll('#filter-rooms-chips .room-chip').forEach(c => c.classList.remove('active'));
+  } else if (key === 'photo') {
+    state.filters.onlyWithPhoto = false;
+    const el = document.getElementById('filter-only-photo');
+    if (el) el.checked = false;
+  } else if (key === 'map') {
+    state.filters.onlyWithMap = false;
+    const el = document.getElementById('filter-only-map');
+    if (el) el.checked = false;
+  } else if (key === 'consultant') {
+    state.filters.consultantId = 'all';
+    const el = document.getElementById('filter-consultant');
+    if (el) el.value = 'all';
+  }
+  updateFilterResetButton();
+  loadListings();
 }
 
 function clearAllFilters() {
   state.filters.type = 'all';
   state.filters.status = 'all';
   state.filters.search = '';
+  state.filters.district = 'all';
+  state.filters.neighborhood = '';
+  state.filters.minPrice = 0;
+  state.filters.maxPrice = 0;
+  state.filters.minM2 = 0;
+  state.filters.maxM2 = 0;
+  state.filters.rooms = [];
+  state.filters.onlyWithPhoto = false;
+  state.filters.onlyWithMap = false;
   state.filters.consultantId = 'all';
 
-  const searchInput = document.getElementById('search-input');
-  if (searchInput) searchInput.value = '';
+  const idsToClear = ['search-input', 'filter-neighborhood', 'filter-min-price', 'filter-max-price', 'filter-min-m2', 'filter-max-m2'];
+  idsToClear.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  const distSel = document.getElementById('filter-district');
+  if (distSel) distSel.value = 'all';
   const consSel = document.getElementById('filter-consultant');
   if (consSel) consSel.value = 'all';
+  const pChk = document.getElementById('filter-only-photo');
+  if (pChk) pChk.checked = false;
+  const mChk = document.getElementById('filter-only-map');
+  if (mChk) mChk.checked = false;
 
   document.querySelectorAll('.chip-item').forEach(c => c.classList.remove('active'));
+  document.querySelectorAll('#filter-rooms-chips .room-chip').forEach(c => c.classList.remove('active'));
   const chipAll = document.getElementById('chip-all');
   if (chipAll) chipAll.classList.add('active');
-  const btnClear = document.getElementById('btn-clear-filters');
-  if (btnClear) btnClear.style.display = 'none';
+  updateFilterResetButton();
 
   loadListings();
 }
@@ -1020,7 +1231,39 @@ function renderListings() {
   }).join('');
 }
 
-// --- RENDER DEMANDS ---
+// --- RENDER DEMANDS (LIST & CARD VIEW) ---
+function setDemandViewMode(mode) {
+  state.demandViewMode = mode;
+  const btnList = document.getElementById('demand-view-list');
+  const btnCard = document.getElementById('demand-view-card');
+  if (btnList) btnList.classList.toggle('active', mode === 'list');
+  if (btnCard) btnCard.classList.toggle('active', mode === 'card');
+  renderDemands();
+}
+
+function getFilteredDemands() {
+  const qEl = document.getElementById('demand-search-input');
+  const tEl = document.getElementById('demand-filter-type');
+  const sEl = document.getElementById('demand-filter-status');
+  const cEl = document.getElementById('demand-filter-consultant');
+
+  const q = trNormalize(qEl ? qEl.value : '');
+  const fType = tEl ? tEl.value : 'all';
+  const fStatus = sEl ? sEl.value : 'all';
+  const fCons = cEl ? cEl.value : 'all';
+
+  return (state.demands || []).filter((d) => {
+    if (fType !== 'all' && trNormalize(d.type) !== trNormalize(fType)) return false;
+    if (fStatus !== 'all' && trNormalize(d.status) !== trNormalize(fStatus)) return false;
+    if (fCons !== 'all' && d.consultantId !== fCons && d.createdByUserId !== fCons) return false;
+    if (q) {
+      const hay = trNormalize(`${d.clientName || ''} ${d.clientPhone || ''} ${d.district || ''} ${d.notes || ''} ${d.consultantName || ''} ${d.rooms || ''}`);
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
 function renderDemands() {
   const container = document.getElementById('demands-container');
   if (!container) return;
@@ -1039,7 +1282,86 @@ function renderDemands() {
     return;
   }
 
-  container.innerHTML = state.demands.map(demand => {
+  const filtered = getFilteredDemands();
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div style="text-align: center; padding: 40px 20px; background: #1a1e24; border-radius: 16px; border: 1px dashed #2e3540;">
+        <div style="font-size: 2.2rem; margin-bottom: 8px;">🔍</div>
+        <h4 style="color: #fff; margin-bottom: 6px;">Filtreye Uygun Talep Bulunamadı</h4>
+        <button class="btn-secondary-outline" onclick="clearDemandFilters()">Filtreleri Temizle</button>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.demandViewMode === 'list') {
+    container.innerHTML = `
+      <div class="demands-table-wrap">
+        <table class="demands-table">
+          <thead>
+            <tr>
+              <th>Müşteri</th>
+              <th>Tür / Durum</th>
+              <th>Bölge</th>
+              <th>Oda</th>
+              <th>Maks Bütçe</th>
+              <th>Eşleşme</th>
+              <th>Danışman</th>
+              <th>Tarih</th>
+              <th>İşlem</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map(demand => {
+              const matchInfo = state.matches.find(m => m.demandId === demand.id);
+              const hasMatch = matchInfo && matchInfo.matchedCount > 0;
+              const editable = canModifyItem(demand);
+              const waPhone = cleanWaPhone(demand.clientPhone);
+
+              return `
+                <tr>
+                  <td>
+                    <div style="font-weight: 700; color: #fff;">${escapeHtml(demand.clientName)}</div>
+                    <div style="font-size: 0.76rem; color: #94a3b8;">${escapeHtml(demand.clientPhone || 'Tel yok')}</div>
+                    ${demand.notes ? `<div style="font-size: 0.74rem; color: #cbd5e1; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(demand.notes)}">📝 ${escapeHtml(demand.notes)}</div>` : ''}
+                  </td>
+                  <td>
+                    <span class="status-pill active" style="background: rgba(27,117,187,0.18); color: var(--primary-light); border-color: rgba(27,117,187,0.4);">
+                      ${escapeHtml(demand.status)} ${escapeHtml(demand.type)}
+                    </span>
+                  </td>
+                  <td style="color: #e2e8f0;">${escapeHtml(demand.district || 'Altıeylül')}</td>
+                  <td style="color: #e2e8f0;">${escapeHtml(demand.rooms || '-')}</td>
+                  <td style="font-weight: 700; color: #10b981; white-space: nowrap;">
+                    ${demand.budgetMax > 0 ? formatTL(demand.budgetMax) : 'Belirtilmedi'}
+                  </td>
+                  <td>
+                    ${hasMatch
+                      ? `<button type="button" class="status-pill active" style="cursor: pointer;" onclick="switchTab('eslesmeler')">🎯 ${matchInfo.matchedCount} İlan</button>`
+                      : `<span class="status-pill passive" style="background: rgba(245,158,11,0.14); color: #fbbf24; border-color: rgba(245,158,11,0.4);">Aranıyor</span>`
+                    }
+                  </td>
+                  <td style="color: #94a3b8;">${escapeHtml(demand.consultantName || demand.createdByName)}</td>
+                  <td style="color: #94a3b8; white-space: nowrap;">${new Date(demand.createdAt).toLocaleDateString('tr-TR')}</td>
+                  <td>
+                    <div style="display: flex; gap: 5px;">
+                      ${demand.clientPhone ? `<a href="tel:${escapeHtml(demand.clientPhone)}" class="icon-btn" style="width: 28px; height: 28px;" title="Ara">📞</a>` : ''}
+                      ${waPhone ? `<a href="https://wa.me/${waPhone}" target="_blank" class="icon-btn" style="width: 28px; height: 28px; color: #10b981;" title="WhatsApp">💬</a>` : ''}
+                      ${editable ? `<button class="icon-btn" style="width: 28px; height: 28px; color: #f59e0b;" title="Düzenle" onclick="openEditDemandModal('${escapeHtml(demand.id)}')">✏️</button>` : ''}
+                      ${editable ? `<button class="icon-btn" style="width: 28px; height: 28px; color: #ef4444;" title="Sil" onclick="deleteDemand('${escapeHtml(demand.id)}')">🗑️</button>` : ''}
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = filtered.map(demand => {
     const matchInfo = state.matches.find(m => m.demandId === demand.id);
     const hasMatch = matchInfo && matchInfo.matchedCount > 0;
     const editable = canModifyItem(demand);
@@ -1054,7 +1376,7 @@ function renderDemands() {
           </div>
           <div>
             ${hasMatch
-              ? `<div class="match-status-badge matched">✓ ${matchInfo.matchedCount} Uygun İlan</div>`
+              ? `<div class="match-status-badge matched" style="cursor: pointer;" onclick="switchTab('eslesmeler')">✓ ${matchInfo.matchedCount} Uygun İlan</div>`
               : `<div class="match-status-badge searching">🔍 Eşleşme Aranıyor</div>`
             }
           </div>
@@ -1088,6 +1410,18 @@ function renderDemands() {
       </div>
     `;
   }).join('');
+}
+
+function clearDemandFilters() {
+  const qEl = document.getElementById('demand-search-input');
+  const tEl = document.getElementById('demand-filter-type');
+  const sEl = document.getElementById('demand-filter-status');
+  const cEl = document.getElementById('demand-filter-consultant');
+  if (qEl) qEl.value = '';
+  if (tEl) tEl.value = 'all';
+  if (sEl) sEl.value = 'all';
+  if (cEl) cEl.value = 'all';
+  renderDemands();
 }
 
 // --- RENDER MATCHES ---
@@ -1956,8 +2290,8 @@ function openListingDetail(id) {
     </div>
 
     ${hasAdaParsel ? `
-      <a href="https://parselsorgu.tkgm.gov.tr/" target="_blank" class="parsel-btn-tkgm">
-        🔍 TKGM Parsel Sorgu Aç (Ada: ${escapeHtml(item.ada)} / Parsel: ${escapeHtml(item.parsel)})
+      <a href="https://parselsorgu.tkgm.gov.tr/" target="_blank" class="parsel-btn-tkgm" onclick="copyTkgmSummary('${escapeHtml(item.neighborhood || '')}', '${escapeHtml(item.ada || '')}', '${escapeHtml(item.parsel || '')}')">
+        🔍 Resmi TKGM Sitesinde Aç (Ada: ${escapeHtml(item.ada)} / Parsel: ${escapeHtml(item.parsel)})
       </a>
     ` : ''}
 
@@ -3094,4 +3428,14 @@ function renderDetailMap(containerId, item) {
     L.marker([item.lat, item.lng]).addTo(map).bindPopup(`<strong>${escapeHtml(item.title)}</strong>`);
   }
   setTimeout(() => map.invalidateSize(), 180);
+}
+
+function copyTkgmSummary(neighborhood, ada, parsel) {
+  const txt = `${neighborhood ? neighborhood + ' - ' : ''}Ada: ${ada} / Parsel: ${parsel}`;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt);
+      showToast('Bilgi Kopyalandı', `${txt} panoya kopyalandı.`, '📐');
+    }
+  } catch {}
 }

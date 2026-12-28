@@ -69,6 +69,9 @@ async function runTests() {
     console.log('Running AYSA Gayrimenkul Test Suite...\n');
 
     // 1. Health & Unauthenticated Protection
+    const pingRes = await request(baseUrl, 'GET', '/ping');
+    check('Lightweight /ping keep-alive endpoint returns 200 ok', pingRes.status === 200 && pingRes.text === 'ok');
+
     const health = await request(baseUrl, 'GET', '/api/health');
     check('Health endpoint returns 200', health.status === 200 && health.json.ok === true);
 
@@ -405,7 +408,23 @@ async function runTests() {
       tkgmParsed && Math.abs(tkgmParsed.lat - 39.6595) < 0.001 && Math.abs(tkgmParsed.lng - 27.9515) < 0.001 && tkgmParsed.tkgmInfo.alanNum === 876
     );
 
-    // 9. Static HTML-JS DOM ID consistency check (excluding dynamically injected innerHTML IDs)
+    // 9. Sahibinden-style Advanced Filter API Tests
+    const filterByRooms = await request(baseUrl, 'GET', '/api/listings?rooms=2%2B1,3%2B1', null, userTokens[2]);
+    check('Advanced filter by multi-room returns only matching Konut listings', filterByRooms.status === 200 && filterByRooms.json.length === 1 && filterByRooms.json[0].id === konut21.json.id);
+
+    const filterByM2 = await request(baseUrl, 'GET', '/api/listings?minM2=80&maxM2=120', null, userTokens[2]);
+    check('Advanced filter by minM2/maxM2 narrows listings accurately', filterByM2.status === 200 && filterByM2.json.length === 1 && filterByM2.json[0].id === konut21.json.id);
+
+    const filterByMap = await request(baseUrl, 'GET', '/api/listings?onlyWithMap=1', null, userTokens[2]);
+    check('Advanced filter onlyWithMap returns only mapped listings', filterByMap.status === 200 && filterByMap.json.length === 1 && filterByMap.json[0].id === konut21.json.id);
+
+    const filterByPhoto = await request(baseUrl, 'GET', '/api/listings?onlyWithPhoto=1', null, userTokens[2]);
+    check('Advanced filter onlyWithPhoto returns only listings with photos', filterByPhoto.status === 200 && filterByPhoto.json.length === 1 && filterByPhoto.json[0].id === lst1Id);
+
+    const filterByDistrictNeigh = await request(baseUrl, 'GET', '/api/listings?district=Alt%C4%B1eyl%C3%BCl&neighborhood=gop&sort=m2_asc', null, userTokens[2]);
+    check('Advanced filter by district + neighborhood + m2_asc sorts ascending', filterByDistrictNeigh.status === 200 && filterByDistrictNeigh.json.length === 2 && filterByDistrictNeigh.json[0].id === konut11.json.id);
+
+    // 10. Static HTML-JS DOM ID consistency check (excluding dynamically injected innerHTML IDs)
     const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
     const js = fs.readFileSync(path.join(__dirname, 'public', 'app.js'), 'utf8');
     const dynamicIds = new Set(['detail-main-img', 'client-main-img', 'detail-map', 'client-map']);
